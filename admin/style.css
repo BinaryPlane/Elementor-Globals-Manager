@@ -34,6 +34,7 @@
     --radius-xs: 12px;
     --ease: cubic-bezier(.4, 0, .2, 1);
     --spring: cubic-bezier(.22, 1.2, .36, 1);
+    --glide: cubic-bezier(.16, 1, .3, 1); /* things arriving on screen */
     --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236f6b68' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     --checker: repeating-conic-gradient(#e8e4e1 0 25%, #fff 0 50%) 0 0 / 10px 10px;
 
@@ -60,6 +61,10 @@
     outline-offset: 2px;
     box-shadow: none;
 }
+
+/* WordPress draws a blue ring after a mouse click */
+.bnp-ui :is(a, button, [tabindex]):focus:not(:focus-visible) { outline: none; box-shadow: none; }
+.bnp-ui .bnp-tab.bnp-tab:focus:focus { outline: none; box-shadow: 0 0 0 2px var(--accent); } /* doubled to win over the line above */
 
 .bnp-ui .bnp-sr {
     position: absolute;
@@ -145,7 +150,8 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
 ::view-transition-group(bnp-tab-thumb) { mix-blend-mode: multiply; animation-duration: .38s; animation-timing-function: cubic-bezier(.22, 1.2, .36, 1); }
 ::view-transition-old(bnp-tab-thumb) { display: none; }
 ::view-transition-new(bnp-tab-thumb) { width: 100%; height: 100%; animation: none; }
-::view-transition-old(root), ::view-transition-new(root) { animation-duration: .16s; }
+::view-transition-old(root) { display: none; } /* only the pill moves, the page itself is just there */
+::view-transition-new(root) { animation: none; }
 .bnp-ui .bnp-tab .dashicons { display: none; }
 
 .bnp-badge {
@@ -184,12 +190,14 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
     transition: background .2s var(--ease), border-color .2s var(--ease), color .2s var(--ease), box-shadow .2s var(--ease), transform .1s var(--ease);
 }
 
-/* Outlined buttons turn coral when pointed at, pressed, open or focused. The :not() also makes these
-   rules win over the Find & Replace add-on's stylesheet, which loads later. */
-.bnp-ui .bnp-btn:not(.bnp-btn--primary, .bnp-btn--danger, .bnp-btn--ghost, .bnp-btn--icon, :disabled):is(:hover, :focus-visible, .is-open > *) { background: var(--surface); border-color: var(--accent); color: var(--accent-text); }
-.bnp-ui .bnp-btn:not(.bnp-btn--primary, .bnp-btn--danger, .bnp-btn--ghost, .bnp-btn--icon, :disabled):is(:active, .is-open > *) { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-text); }
-.bnp-ui .bnp-btn:not(.bnp-btn--primary, .bnp-btn--danger, .bnp-btn--ghost, .bnp-btn--icon, :disabled):focus-visible { outline-color: transparent; box-shadow: 0 0 0 3px var(--accent-muted); }
-.bnp-ui .bnp-btn:not(.bnp-btn--primary, .bnp-btn--danger, .bnp-btn--ghost, .bnp-btn--icon, :disabled):is(:hover, :active, :focus-visible, .is-open > *) .dashicons { color: var(--accent); }
+/* Outlined buttons fill with the accent color when pointed at, pressed or open, and get a ring when focused.
+   The :not() also makes these rules win over the Find & Replace add-on's stylesheet, which loads later. */
+.bnp-ui .bnp-btn:not(.bnp-btn--primary, .bnp-btn--danger, .bnp-btn--ghost, .bnp-btn--icon, :disabled):focus-visible { outline-color: transparent; border-color: var(--accent); color: var(--accent-text); box-shadow: 0 0 0 3px var(--accent-muted); }
+.bnp-ui .bnp-btn:not(.bnp-btn--primary, .bnp-btn--danger, .bnp-btn--ghost, .bnp-btn--icon, :disabled):focus-visible .dashicons { color: var(--accent); }
+.bnp-ui .bnp-btn:not(.bnp-btn--primary, .bnp-btn--danger, .bnp-btn--ghost, .bnp-btn--icon, :disabled):is(:hover, :active, .is-open > *) { background: var(--accent); border-color: var(--accent); color: #fff; }
+.bnp-ui .bnp-btn:not(.bnp-btn--primary, .bnp-btn--danger, .bnp-btn--ghost, .bnp-btn--icon, :disabled):active { background: var(--accent-hover); border-color: var(--accent-hover); }
+.bnp-ui .bnp-btn:not(.bnp-btn--primary, .bnp-btn--danger, .bnp-btn--ghost, .bnp-btn--icon, :disabled):is(:hover, :active, .is-open > *) .dashicons { color: #fff; }
+.bnp-ui .bnp-btn:not(.bnp-btn--primary, .bnp-btn--danger, .bnp-btn--ghost, .bnp-btn--icon, :disabled):is(:hover, :active, .is-open > *) .bnp-chevron { filter: brightness(0) invert(1); }
 .bnp-ui .bnp-btn:active:not(:disabled) { transform: scale(.97); }
 .bnp-ui .bnp-btn:disabled { opacity: .45; cursor: not-allowed; }
 
@@ -200,8 +208,7 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
 .bnp-ui .bnp-btn.bnp-btn--danger:hover { background: #a62626; border-color: transparent; color: #fff; }
 
 .bnp-ui .bnp-btn.bnp-btn--ghost { background: transparent; border-color: rgba(255, 255, 255, .25); color: #fff; }
-.bnp-ui .bnp-btn.bnp-btn--ghost:is(:hover, :active, :focus-visible) { border-color: var(--accent); }
-.bnp-ui .bnp-btn.bnp-btn--ghost:active { background: var(--accent-muted); }
+.bnp-ui .bnp-btn.bnp-btn--ghost:is(:hover, :active, :focus-visible) { background: transparent; border-color: var(--accent); color: #fff; } /* no fill: it sits next to Save */
 
 .bnp-ui .bnp-btn--icon { width: 32px; min-height: 32px; padding: 0; border-color: transparent; background: transparent; color: var(--muted); }
 .bnp-ui .bnp-btn.bnp-btn--icon:is(:hover, :active, :focus-visible) { border-color: transparent; background: var(--accent-soft); color: var(--accent-text); }
@@ -225,7 +232,7 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
     .dashicons-trash, .dashicons-editor-textcolor, .dashicons-color-picker, .dashicons-admin-appearance,
     .dashicons-admin-plugins, .dashicons-update, .dashicons-search, .dashicons-external, .dashicons-undo,
     .dashicons-redo, .dashicons-edit, .dashicons-visibility, .dashicons-arrow-up-alt2,
-    .dashicons-arrow-down-alt2
+    .dashicons-arrow-down-alt2, .dashicons-backup
 )::before {
     content: "";
     display: block;
@@ -262,6 +269,7 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
 .bnp-ui .dashicons-visibility { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E"); }
 .bnp-ui .dashicons-arrow-up-alt2 { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 15 6-6 6 6'/%3E%3C/svg%3E"); }
 .bnp-ui .dashicons-arrow-down-alt2 { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E"); }
+.bnp-ui .dashicons-backup { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 12A8.5 8.5 0 1 0 6 6L3.5 8.5M3.5 4v4.5H8M12 7.5V12l3 2'/%3E%3C/svg%3E"); }
 
 /* ── Checkboxes ──
    Drawn here, so ticked and empty boxes have the same shape. The repeated class makes these rules win over
@@ -396,7 +404,10 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
     color: var(--muted);
 }
 
-/* --cell is the resting color, --tint lies over it: hover, selected, edited, refused */
+/* Registered as a color so that the browser can fade it */
+@property --tint { syntax: "<color>"; inherits: false; initial-value: transparent; }
+
+/* --cell is the resting color, --tint lies over it: hover, selected, just added */
 .bnp-ui.bnp-wrap .bnp-table.bnp-globals tbody td {
     --cell: var(--surface);
     --tint: transparent;
@@ -410,14 +421,36 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
     line-height: 1.4;
     vertical-align: middle;
     color: var(--ink);
+    transition: --tint .18s var(--ease);
 }
 
 .bnp-ui.bnp-wrap .bnp-table.bnp-globals tbody tr:hover td { --tint: var(--hover); }
 .bnp-ui.bnp-wrap .bnp-table.bnp-globals tbody tr.is-selected td { --tint: rgba(20, 20, 20, .06); }
-.bnp-ui.bnp-wrap .bnp-table.bnp-globals tbody tr.bnp-row-highlight td,
-.bnp-ui.bnp-wrap .bnp-table.bnp-globals tbody tr td.is-dirty { --tint: var(--accent-soft); }
-.bnp-ui.bnp-wrap .bnp-table.bnp-globals tbody tr td.is-invalid { --tint: var(--error-soft); }
-.bnp-globals tr.bnp-deleting { opacity: .35; pointer-events: none; transition: opacity .2s; }
+.bnp-ui.bnp-wrap .bnp-table.bnp-globals tbody tr.bnp-row-highlight td { --tint: var(--accent-soft); }
+
+/* Edited and refused cells: a rounded patch over the cell. A side that meets a column line or the panel edge stays straight. */
+.bnp-globals td:is(.is-dirty, .is-invalid) { isolation: isolate; }
+.bnp-globals td:is(.is-dirty, .is-invalid):not(.col-name) { position: relative; }
+.bnp-globals td:is(.is-dirty, .is-invalid)::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    border-radius: var(--line-left, var(--radius-xs)) var(--line-right, var(--radius-xs)) var(--line-right, var(--radius-xs)) var(--line-left, var(--radius-xs));
+    background: var(--accent-soft);
+    pointer-events: none;
+    animation: bnp-fade-in .25s var(--glide) backwards;
+}
+.bnp-globals td.is-invalid::before { background: var(--error-soft); }
+.bnp-globals :is(.bnp-td-desk:not(.bnp-td-desk + .bnp-td-desk), .bnp-td-tab:not(.bnp-td-tab + .bnp-td-tab), .bnp-td-mob:not(.bnp-td-mob + .bnp-td-mob)) { --line-left: 0; }
+.bnp-globals :is(td:last-child, .col-preview + .col-name, td:not(.bnp-td-desk):has(+ .bnp-td-desk), .bnp-td-desk:has(+ .bnp-td-tab), .bnp-td-tab:has(+ .bnp-td-mob)) { --line-right: 0; }
+
+/* Being deleted: the row pulses and its checkbox turns into a small spinner */
+.bnp-globals tr.bnp-deleting { pointer-events: none; }
+.bnp-ui.bnp-wrap .bnp-table.bnp-globals tbody tr.bnp-deleting td { --tint: var(--error-soft); animation: bnp-row-pulse 1.1s var(--ease) infinite alternate; }
+@keyframes bnp-row-pulse { to { --tint: rgba(194, 48, 48, .16); } }
+.bnp-ui.bnp-wrap .bnp-globals tr.bnp-deleting .bnp-row-check { appearance: none; border: 2px solid rgba(194, 48, 48, .25); border-top-color: var(--error); border-radius: 50%; background: none; box-shadow: none; opacity: 1; animation: bnp-spin .7s linear infinite; }
+.bnp-ui.bnp-wrap .bnp-globals tr.bnp-deleting .bnp-row-check::before { content: none; }
 
 /* Pointing at a column button shows which columns it means */
 .bnp-ui.bnp-wrap .bnp-list:has(.bnp-so-check:hover #bnp-so-desk) .bnp-table.bnp-globals tbody .bnp-td-desk,
@@ -638,8 +671,7 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
 .bnp-ui :is(.bnp-dropdown-item, .bnp-ctx-item) .dashicons { flex: none; width: 16px; height: 16px; font-size: 16px; color: var(--muted); }
 .bnp-ui .bnp-sd-item.is-active { background: var(--accent-soft); color: var(--accent-text); }
 
-@keyframes bnp-ctx-in { from { opacity: 0; transform: translateY(-4px); } }
-.bnp-ui.bnp-ctx-menu { position: fixed; z-index: 999999; min-width: 210px; padding: 6px; animation: bnp-ctx-in .13s ease-out both; }
+.bnp-ui.bnp-ctx-menu { position: fixed; z-index: 999999; min-width: 210px; padding: 6px; }
 .bnp-ctx-sep { height: 1px; margin: 6px 12px; background: var(--line); }
 .bnp-ui .bnp-ctx-item.is-danger,
 .bnp-ui .bnp-ctx-item.is-danger .dashicons { color: var(--error); }
@@ -677,7 +709,10 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
 .bnp-fd-preview { min-width: 28px; font-size: 18px; line-height: 1; }
 .bnp-fd-name { font-size: 13.5px; }
 .bnp-fd-empty { padding: 12px; font-size: 13px; text-align: center; color: var(--muted); }
-.bnp-fd-sentinel { height: 1px; } /* must have a height for IntersectionObserver to see it */
+/* Rows are placed by script, 38px each under a 34px group name (see fontList) */
+.bnp-fd-group { position: relative; }
+.bnp-ui .bnp-fd-group > :is(.bnp-fd-item, .bnp-fmp-fl-item) { position: absolute; right: 0; left: 0; box-sizing: border-box; height: 38px; }
+.bnp-fd-group > .bnp-fd-group-header { box-sizing: border-box; height: 34px; padding-top: 10px; }
 .bnp-fd-group-header { position: sticky; top: -6px; z-index: 1; padding: 8px 12px 4px; background: var(--surface); font-size: 12px; font-weight: 500; color: var(--muted); }
 
 /* ── Text fields ── */
@@ -741,10 +776,8 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
 .bnp-ui .bnp-cp-apply { width: 100%; margin-top: 4px; }
 
 /* ── Windows ── */
-@keyframes bnp-modal-in { from { opacity: 0; transform: translateY(14px); } }
-
 .bnp-font-modal { position: fixed; inset: 0; z-index: 1000000; display: flex; align-items: center; justify-content: center; }
-.bnp-ui.bnp-font-modal .bnp-font-modal-backdrop { position: absolute; inset: 0; background: rgba(20, 20, 20, .22); backdrop-filter: blur(8px); }
+.bnp-ui.bnp-font-modal .bnp-font-modal-backdrop { position: absolute; inset: 0; background: rgba(20, 20, 20, .22); backdrop-filter: blur(8px); animation: bnp-fade-in .2s ease-out backwards; }
 
 .bnp-ui .bnp-font-modal-box {
     position: relative;
@@ -758,7 +791,7 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
     border-radius: var(--radius);
     background: var(--surface);
     box-shadow: var(--shadow-pop);
-    animation: bnp-modal-in .2s var(--ease) both;
+    animation: bnp-window-in .3s var(--glide) backwards;
 }
 
 .bnp-ui .bnp-font-modal-header { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 16px 16px 24px; border-bottom: 1px solid var(--line); }
@@ -780,9 +813,9 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
 
 .bnp-fmp-family-wrap { position: relative; }
 .bnp-ui .bnp-fmp-family-list { position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 10; max-height: 280px; padding: 6px; overflow-y: auto; scrollbar-width: thin; }
-.bnp-fmp-fl-item { padding: 8px 12px; border-radius: 9px; overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.bnp-fmp-fl-item { height: 22px; line-height: 22px; padding: 8px 12px; border-radius: 9px; overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .bnp-fmp-fl-item:hover { background: var(--hover); }
-.bnp-fmp-fl-empty { padding: 10px 12px; font-size: 13px; color: var(--muted); }
+.bnp-ui .bnp-fmp-fl-item.is-active { background: var(--accent-soft); color: var(--accent-text); }
 
 /* One choice out of a few */
 .bnp-fmp-pills,
@@ -848,7 +881,8 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
 .bnp-ui .bnp-fmp-saved-toggle { display: flex; align-items: center; gap: 8px; width: 100%; padding: 11px 24px; border: 0; background: var(--surface); font-family: inherit; font-size: 13px; font-weight: 500; text-align: left; color: var(--muted); cursor: pointer; transition: color .2s var(--ease); }
 .bnp-ui .bnp-fmp-saved-toggle:hover { color: var(--ink); }
 .bnp-ui .bnp-fmp-saved-toggle:focus-visible { outline-offset: -3px; border-radius: 9px; }
-.bnp-fmp-saved-toggle.is-open .bnp-chevron { transform: rotate(180deg); }
+/* This panel opens upward, so the arrow points up until it is open */
+.bnp-fmp-saved-toggle:not(.is-open) .bnp-chevron { transform: rotate(180deg); }
 
 /* The grid row animates from nothing to the panel's own height */
 .bnp-fmp-saved-panel { display: grid; grid-template-rows: 0fr; visibility: hidden; transition: grid-template-rows .24s ease-out, visibility .24s; }
@@ -864,13 +898,55 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
 
 /* Questions before something is deleted or thrown away */
 .bnp-ui.bnp-dialog { width: min(440px, calc(100vw - 32px)); box-sizing: border-box; padding: 24px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-pop); }
-.bnp-dialog[open] { animation: bnp-modal-in .2s var(--ease) both; }
-.bnp-dialog::backdrop { background: rgba(20, 20, 20, .22); backdrop-filter: blur(8px); }
+.bnp-dialog[open] { animation: bnp-window-in .3s var(--glide) backwards; }
+.bnp-dialog::backdrop,
+.bnp-history::backdrop { background: rgba(20, 20, 20, .22); backdrop-filter: blur(8px); animation: bnp-fade-in .2s ease-out backwards; }
 .bnp-ui .bnp-dialog-title { margin: 0; padding: 0; font-size: 16px; font-weight: 600; letter-spacing: -.015em; line-height: 1.4; color: var(--ink); overflow-wrap: anywhere; }
 .bnp-ui .bnp-dialog-text { margin: 6px 0 0; font-size: 13.5px; line-height: 1.55; color: var(--muted); }
 .bnp-ui .bnp-dialog-list { max-height: 160px; margin: 14px 0 0; padding: 10px 14px 10px 30px; overflow-y: auto; border-radius: var(--radius-xs); background: var(--track); font-size: 13.5px; list-style: disc; scrollbar-width: thin; }
 .bnp-dialog-list li { margin: 0; overflow-wrap: anywhere; }
 .bnp-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 22px; }
+
+/* ── History: a panel at the right edge ── */
+.bnp-ui.bnp-history { position: fixed; inset: 12px 12px 12px auto; width: min(460px, calc(100vw - 24px)); height: auto; max-height: none; box-sizing: border-box; margin: 0; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow-pop); }
+.admin-bar .bnp-ui.bnp-history { top: 44px; }
+.bnp-history[open] { animation: bnp-side-in .32s var(--glide) backwards; }
+.bnp-history-box { display: flex; flex-direction: column; height: 100%; }
+.bnp-history-head { display: flex; flex: none; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 18px 16px 16px 24px; border-bottom: 1px solid var(--line); }
+.bnp-ui .bnp-history-msg { flex: none; margin: 0; font-size: 13px; line-height: 1.5; color: var(--ink); }
+.bnp-history-msg:empty { display: none; }
+.bnp-history-msg span { display: block; padding: 10px 24px; background: var(--track); animation: bnp-text-in .26s var(--glide) backwards; }
+.bnp-ui .bnp-history-msg.is-error span { background: var(--error-soft); color: var(--error); }
+
+.bnp-history-list { flex: 1; min-height: 0; padding: 0 24px 24px; overflow-y: auto; scrollbar-width: thin; }
+.bnp-ui .bnp-history-list > .bnp-dots { display: flex; justify-content: center; gap: 7px; padding: 48px 0; }
+.bnp-ui .bnp-history-day { position: sticky; top: 0; z-index: 1; margin: 0 -24px; padding: 16px 24px 6px; background: var(--surface); font-size: 12px; font-weight: 500; line-height: 1.4; color: var(--muted); }
+.bnp-history-entry { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 12px 0 14px; }
+.bnp-history-entry + .bnp-history-entry { border-top: 1px solid var(--line); }
+.is-first .bnp-history-entry { animation: bnp-text-in .3s var(--glide) .2s backwards; }
+.is-first .bnp-history-entry:nth-of-type(1) { animation-delay: .06s; }
+.is-first .bnp-history-entry:nth-of-type(2) { animation-delay: .1s; }
+.is-first .bnp-history-entry:nth-of-type(3) { animation-delay: .14s; }
+.is-first .bnp-history-entry:nth-of-type(4) { animation-delay: .17s; }
+.bnp-history-text { flex: 1; min-width: 0; }
+.bnp-ui .bnp-history-entry h4 { margin: 0; font-size: 13.5px; font-weight: 600; line-height: 1.4; color: var(--ink); overflow-wrap: anywhere; }
+.bnp-ui .bnp-history-meta { margin: 2px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.bnp-history-tag { margin-left: 8px; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); font-size: 11.5px; color: var(--accent-text); white-space: nowrap; }
+.bnp-history-entry.is-undone :is(h4, .bnp-history-details) { opacity: .5; }
+.bnp-history-entry.is-undone h4 { text-decoration: line-through; text-decoration-color: var(--muted); }
+
+.bnp-ui .bnp-history-details { display: grid; gap: 4px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 12.5px; line-height: 1.5; }
+.bnp-ui .bnp-history-details li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; margin: 0; }
+.bnp-ui .bnp-history-details:not(.is-open) .is-extra { display: none; }
+.bnp-history-label { margin-right: 4px; color: var(--muted); overflow-wrap: anywhere; }
+.bnp-history-value { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.bnp-history-arrow, .bnp-history-note { color: var(--muted); }
+.bnp-history-dot { display: inline-block; width: 11px; height: 11px; margin-right: 5px; border-radius: 4px; box-shadow: 0 0 0 1px var(--line-strong); vertical-align: -1px; }
+.bnp-ui .bnp-history-all { margin: 6px 0 0; padding: 0; border: 0; background: none; font-family: inherit; font-size: 12.5px; font-weight: 500; color: var(--accent-text); cursor: pointer; }
+.bnp-ui .bnp-history-all:hover { text-decoration: underline; }
+.bnp-ui .bnp-btn.bnp-history-do { flex: none; min-height: 32px; padding: 0 13px; font-size: 13px; }
+.bnp-ui .bnp-history-more { display: flex; margin: 14px auto 0; }
+.bnp-ui .bnp-history-empty { margin: 0; padding: 48px 16px; font-size: 13.5px; line-height: 1.6; text-align: center; color: var(--muted); }
 
 /* ── Save bar: appears when something changed ── */
 .bnp-ui#bnp-save-bar {
@@ -921,6 +997,11 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
     mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='10'/%3E%3Cpath d='m8 12.5 2.8 2.8L16 9.5'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
+.bnp-ui .bnp-btn.is-busy { position: relative; color: transparent; }
+.bnp-ui .bnp-btn.is-busy:disabled { opacity: 1; }
+.bnp-btn.is-busy .bnp-dots { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 5px; }
+.bnp-btn.is-busy .bnp-dots i { width: 6px; height: 6px; }
+.bnp-btn--danger.is-busy .bnp-dots i { background: #fff; }
 .bnp-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: bnp-dot 1.05s var(--ease) infinite both; }
 .bnp-dots i:nth-child(2) { animation-delay: .13s; }
 .bnp-dots i:nth-child(3) { animation-delay: .26s; }
@@ -992,7 +1073,52 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
     .bnp-fmp-right { padding: 16px; }
 }
 
+/* ── Motion: things arrive with a short blur, a small rise and a slight zoom ── */
+@keyframes bnp-fade-in { from { opacity: 0; } }
+@keyframes bnp-text-in { from { opacity: 0; filter: blur(5px); transform: translateY(4px); } }
+@keyframes bnp-menu-in { from { opacity: 0; filter: blur(8px); transform: translateY(8px) scale(.97); } }
+@keyframes bnp-window-in { from { opacity: 0; filter: blur(10px); transform: translateY(12px) scale(.97); } }
+@keyframes bnp-side-in { from { opacity: 0; filter: blur(8px); transform: translateX(28px); } }
+@keyframes bnp-pop-in { from { opacity: 0; transform: scale(.4); } }
+
+.bnp-main > .bnp-import-bar { animation: bnp-text-in .3s var(--glide) backwards; }
+
+/* Menus open from their button, and the entries of a short menu follow one after the other */
+.bnp-ui:is(.bnp-ctx-menu, .bnp-simple-dropdown, .bnp-font-dropdown, .bnp-color-popover),
+.bnp-dropdown-wrap.is-open .bnp-dropdown-menu,
+.bnp-ui .bnp-fmp-family-list { transform-origin: top left; animation: bnp-menu-in .24s var(--glide) backwards; }
+.bnp-dropdown-wrap.is-open .bnp-dropdown-menu { transform-origin: top right; }
+
+.bnp-ui :is(.bnp-dropdown-item, .bnp-ctx-item, .bnp-sd-item) { animation: bnp-text-in .24s var(--glide) calc(var(--turn, 5) * 28ms) backwards; }
+.bnp-ui :is(.bnp-dropdown-item, .bnp-ctx-item, .bnp-sd-item):nth-child(1) { --turn: 0; }
+.bnp-ui :is(.bnp-dropdown-item, .bnp-ctx-item, .bnp-sd-item):nth-child(2) { --turn: 1; }
+.bnp-ui :is(.bnp-dropdown-item, .bnp-ctx-item, .bnp-sd-item):nth-child(3) { --turn: 2; }
+.bnp-ui :is(.bnp-dropdown-item, .bnp-ctx-item, .bnp-sd-item):nth-child(4) { --turn: 3; }
+.bnp-ui :is(.bnp-dropdown-item, .bnp-ctx-item, .bnp-sd-item):nth-child(5) { --turn: 4; }
+
+/* The font window's screen sizes, and the save bar's messages */
+.bnp-fmp-bp-panel { animation: bnp-text-in .26s var(--glide) backwards; }
+#bnp-save-bar:is([data-state="saved"], [data-state="problem"]) #bnp-save-status,
+#bnp-save-bar[data-state="saving"] .bnp-dots { animation: bnp-text-in .26s var(--glide) backwards; }
+#bnp-save-bar[data-state="saved"] #bnp-save-status::before { animation: bnp-pop-in .4s var(--spring) .06s backwards; }
+
+/* Ticking rows: the title moves out to the left while the count and its buttons come in from the right */
+.bnp-list-top > :not(.bnp-bulk-bar) > *,
+.bnp-bulk-bar > * { transition: opacity .2s var(--ease), filter .32s var(--glide), transform .32s var(--glide); }
+.bnp-bulk-bar > * { filter: blur(6px); transform: translateX(12px); }
+.bnp-bulk-bar.is-visible > * { filter: none; transform: none; }
+.bnp-list-top:has(> .bnp-bulk-bar.is-visible) > :not(.bnp-bulk-bar) > * { opacity: 0; filter: blur(6px); transform: translateX(-12px); }
+
+/* Button icons lean the way their button works */
+.bnp-ui .bnp-btn .dashicons { transition: transform .26s var(--glide); }
+.bnp-ui .bnp-btn:hover .dashicons-plus-alt2,
+.bnp-ui .bnp-btn:hover .dashicons-no-alt { transform: rotate(90deg); }
+.bnp-ui .bnp-btn:hover :is(.dashicons-download, .dashicons-database-export) { transform: translateY(1.5px); }
+.bnp-ui .bnp-btn:hover .dashicons-upload { transform: translateY(-1.5px); }
+.bnp-ui .bnp-btn:hover :is(.dashicons-undo, .dashicons-backup) { transform: rotate(-24deg); }
+.bnp-ui .bnp-btn:hover .dashicons-redo { transform: rotate(24deg); }
+
 @media (prefers-reduced-motion: reduce) {
-    .bnp-ui, .bnp-ui *, .bnp-ui::before { transition: none !important; }
-    .bnp-ui, .bnp-ui *:not(.bnp-spin) { animation: none !important; }
+    .bnp-ui, .bnp-ui *, .bnp-ui *::before, .bnp-ui *::after, .bnp-ui::before, .bnp-ui::backdrop { transition: none !important; }
+    .bnp-ui, .bnp-ui *:not(.bnp-spin), .bnp-ui *::before, .bnp-ui *::after, .bnp-ui::backdrop { animation: none !important; }
 }

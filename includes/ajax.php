@@ -88,7 +88,7 @@ add_action('wp_ajax_binaryplane_gm_save_globals', function () {
             if (!$found) $missing[] = array_diff_key($edit, ['key' => 1, 'value' => 1]);
         }
         return $missing;
-    });
+    }, 'save');
 
     binaryplane_gm_send_result($missing, [
         'message'  => 'Saved',
@@ -117,7 +117,7 @@ add_action('wp_ajax_binaryplane_gm_duplicate_global', function () {
     $result = binaryplane_gm_update_kit(function (array &$settings) use ($groups, $copy) {
         $settings[$groups[1]]   = (array) ($settings[$groups[1]] ?? []);
         $settings[$groups[1]][] = $copy;
-    });
+    }, 'duplicate');
 
     // Return normalized data so the client builds the row inline
     $normalized = $type === 'font' ? binaryplane_gm_normalize_fonts([$copy]) : binaryplane_gm_normalize_colors([$copy]);
@@ -152,7 +152,7 @@ add_action('wp_ajax_binaryplane_gm_add_global', function () {
     $result = binaryplane_gm_update_kit(function (array &$settings) use ($groups, $item) {
         $settings[$groups[1]]   = (array) ($settings[$groups[1]] ?? []);
         $settings[$groups[1]][] = $item;
-    });
+    }, 'add');
 
     $normalized = $type === 'font' ? binaryplane_gm_normalize_fonts([$item]) : binaryplane_gm_normalize_colors([$item]);
     binaryplane_gm_send_result($result, reset($normalized));
@@ -181,7 +181,7 @@ add_action('wp_ajax_binaryplane_gm_delete_global', function () {
         }
         $settings[$groups[1]] = $keep;
         return $deleted;
-    });
+    }, 'delete');
 
     binaryplane_gm_send_result($deleted, ['deleted' => $deleted]);
 });

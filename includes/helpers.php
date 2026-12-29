@@ -129,9 +129,10 @@ function binaryplane_gm_get_elementor_key($field, $bp) {
  * on the published kit and once on the current user's autosave, if there is one, so unsaved
  * work in Elementor's Site Settings is updated and never replaced.
  *
+ * @param string $action Name for the history (see history.php), or '' to leave it out.
  * @return mixed Whatever $change returned for the published kit, or a WP_Error.
  */
-function binaryplane_gm_update_kit(callable $change) {
+function binaryplane_gm_update_kit(callable $change, $action = '') {
     $kit_id = binaryplane_gm_get_kit_id();
     if (!$kit_id) {
         return new WP_Error('no_kit', 'No active Elementor kit. Check that Elementor is active and has Site Settings.');
@@ -154,8 +155,14 @@ function binaryplane_gm_update_kit(callable $change) {
         return $result;
     };
 
-    $result = $apply($kit_id, binaryplane_gm_read_settings($kit_id));
+    $stored = binaryplane_gm_read_settings($kit_id);
+    $result = $apply($kit_id, $stored);
     if (is_wp_error($result)) return $result;
+
+    if ($action !== '') {
+        // Read back what Elementor stored, so that an undo can tell whether it was changed since
+        binaryplane_gm_history_add($action, $kit_id, binaryplane_gm_with_defaults($stored, $kit_id), binaryplane_gm_with_defaults(binaryplane_gm_read_settings($kit_id), $kit_id));
+    }
 
     $documents = \Elementor\Plugin::$instance->documents;
     $kit       = $documents->get($kit_id);

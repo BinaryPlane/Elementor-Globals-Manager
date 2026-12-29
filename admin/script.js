@@ -302,17 +302,57 @@
         if (fam && fam !== '—') loadGoogleFont(fam);
     }
 
-    // Initial preview sync for all rows
-    document.querySelectorAll('.bnp-font-row').forEach(function (row) {
-        updatePreviewCell(row);
-    });
+    var dots       = '<span class="bnp-dots" aria-hidden="true"><i></i><i></i><i></i></span>'; // inside a busy button
+    var lessMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
     /* ──────────────────────────────────────────────────
-       INLINE EDITING  (event-delegated so new rows work)
+       UNSAVED EDITS, UNDO AND REDO IN THE TABLE
     ────────────────────────────────────────────────── */
 
+    var stored = {};   // what Elementor has, per cell
+    var last   = {};   // what the cell showed after the latest step
+    var steps  = [];   // each step is a list of { el, from, to }
+    var redos  = [];
+    var typing = null; // the step that is being typed right now
+    var batch  = null; // several cells changed at once, by the font window
+    var replay = false;
+
+    function cellKey(el) {
+        return [el.dataset.type, el.dataset.id, el.dataset.field, el.dataset.bp || ''].join(':');
+    }
+
+    // '' for an empty cell, whatever it shows
+    function cellValue(el) {
+        var v = el.dataset.value !== undefined ? el.dataset.value : el.textContent.trim();
+        return v === '\u2014' ? '' : v;
+    }
+
+    // Every row passes here once: on load, when added and after an undo in the history
+    function initRow(row) {
+        row.querySelectorAll('[data-field]').forEach(function (el) {
+            stored[cellKey(el)] = last[cellKey(el)] = cellValue(el);
+        });
+        var family = row.querySelector('[data-field="family"]');
+        if (family) { family.setAttribute('contenteditable', 'false'); family.style.cursor = 'pointer'; }
+        updatePreviewCell(row);
+    }
+
+    // Call after a cell was changed
     function markDirty(el) {
-        var key = [el.dataset.type, el.dataset.id, el.dataset.field, el.dataset.bp || ''].join(':');
+        noteStep(el);
+        settleCell(el);
+    }
+
+    // Marks a cell as edited, or not if it is back at what is saved
+    function settleCell(el) {
+        var key  = cellKey(el);
+        var cell = el.closest('td');
+        if (cellValue(el) === stored[key]) {
+            delete dirty[key];
+            if (cell) cell.classList.remove('is-dirty', 'is-invalid');
+            syncSaveBar();
+            return;
+        }
         dirty[key] = {
             type:  el.dataset.type,
             id:    el.dataset.id,
@@ -320,10 +360,90 @@
             bp:    el.dataset.bp || 'desktop',
             value: el.dataset.value !== undefined ? el.dataset.value : el.textContent.trim()
         };
-        var cell = el.closest('td');
         if (cell) { cell.classList.add('is-dirty'); cell.classList.remove('is-invalid'); }
         showSaveBar();
     }
+
+    function noteStep(el) {
+        var key = cellKey(el), to = cellValue(el), from = last[key];
+        last[key] = to;
+        if (replay) return;
+        redos = [];
+        if (batch) { batch.push({ el: el, from: from, to: to }); return; }
+        if (typing && typing[0].el === el) { typing[0].to = to; return; }
+        var step = [{ el: el, from: from, to: to }];
+        steps.push(step);
+        if (steps.length > 500) steps.shift();
+        if (el === document.activeElement) typing = step; // until the cell is left, this stays one step
+    }
+
+    // Leaving a cell ends its step. Nothing to undo if it was typed back.
+    function endTyping() {
+        if (typing && typing[0].from === typing[0].to) steps.splice(steps.indexOf(typing), 1);
+        typing = null;
+    }
+
+    function putValue(el, value) {
+        if (el.dataset.value !== undefined) {
+            var option = (simpleOpts[el.dataset.field] || []).filter(function (o) { return o[0] === value; })[0];
+            el.dataset.value = value;
+            el.textContent   = option ? option[1] : (value || '\u2014');
+        } else {
+            var editing = el === document.activeElement;
+            el.textContent = value || (editing ? '' : '\u2014');
+            if (el.dataset.field !== 'family') el.classList.toggle('bnp-val-empty', !value);
+            if (editing) window.getSelection().selectAllChildren(el), window.getSelection().collapseToEnd();
+        }
+        markDirty(el);
+        syncLooks(el);
+    }
+
+    // The preview letters and the color swatch follow the value
+    function syncLooks(el) {
+        var row = el.closest('tr');
+        if (el.dataset.type === 'font') { updatePreviewCell(row); return; }
+        var swatch = el.dataset.field === 'value' && row.querySelector('.bnp-swatch-color');
+        if (swatch) swatch.style.background = cellValue(el);
+    }
+
+    function stepBack(redo) {
+        endTyping();
+        var stack = redo ? redos : steps, step;
+        do { step = stack.pop(); } while (step && !step.some(function (c) { return c.el.isConnected; })); // skip deleted rows
+        if (!step) {
+            if (!redo) showToast('Nothing left to undo here. Saved changes are in History.');
+            return;
+        }
+        replay = true;
+        step.forEach(function (c) { if (c.el.isConnected) putValue(c.el, redo ? c.to : c.from); });
+        replay = false;
+        (redo ? steps : redos).push(step);
+
+        var cell = step[0].el.closest('td');
+        cell.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+        if (!lessMotion.matches) {
+            step.forEach(function (c) { c.el.animate([{ transform: 'translateY(' + (redo ? 4 : -4) + 'px)', opacity: .3 }, {}], { duration: 260, easing: 'cubic-bezier(.16, 1, .3, 1)' }); });
+        }
+    }
+
+    // Ctrl+Z, and Ctrl+Shift+Z or Ctrl+Y. Text fields and open windows keep the browser's own undo.
+    document.addEventListener('keydown', function (e) {
+        if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+        var key = e.key.toLowerCase();
+        if (key !== 'z' && key !== 'y') return;
+
+        var inCell = e.target.closest('.bnp-globals [contenteditable="true"]');
+        if (!inCell && (e.target.isContentEditable || e.target.matches('input:not([type="checkbox"]), textarea, select'))) return;
+        if (document.querySelector('dialog[open], .bnp-color-popover, .bnp-font-dropdown')) return;
+        if (Array.prototype.some.call(document.querySelectorAll('.bnp-font-modal'), function (m) { return m.offsetParent || m.getClientRects().length; })) return;
+
+        e.preventDefault();
+        stepBack(key === 'y' || e.shiftKey);
+    });
+
+    /* ──────────────────────────────────────────────────
+       INLINE EDITING  (event-delegated so new rows work)
+    ────────────────────────────────────────────────── */
 
     // The table cell an edit belongs to
     function cellFor(c) {
@@ -367,24 +487,18 @@
         } else {
             el.classList.remove('bnp-val-empty');
         }
+        endTyping();
     });
 
     document.addEventListener('input', function (e) {
-        if (e.target.getAttribute('contenteditable') !== 'true') return;
+        if (e.target.getAttribute('contenteditable') !== 'true' || !e.target.dataset.field) return; // not the font window's sample text
         var el = e.target;
         // Remove the empty-placeholder class as soon as the user types something real
         if (el.textContent.trim()) {
             el.classList.remove('bnp-val-empty');
         }
         markDirty(el);
-        if (el.dataset.type === 'font' && (el.dataset.field === 'family' || el.dataset.field === 'weight')) {
-            var row = el.closest('tr');
-            if (row) updatePreviewCell(row);
-        }
-        if (el.dataset.type === 'color' && el.dataset.field === 'value') {
-            var swatch = el.closest('td').querySelector('.bnp-swatch-color');
-            if (swatch) swatch.style.background = el.textContent.trim();
-        }
+        syncLooks(el);
     });
 
     /* ──────────────────────────────────────────────────
@@ -461,6 +575,8 @@
         openSimpleDropdown(trigger);
     });
 
+    document.querySelectorAll('.bnp-globals tbody tr').forEach(initRow);
+
     /* ──────────────────────────────────────────────────
        SAVE BAR
     ────────────────────────────────────────────────── */
@@ -513,11 +629,11 @@
                     var refusedCells = refused.map(cellFor);
 
                     Object.keys(sent).forEach(function (k) {
-                        if (dirty[k] !== sent[k]) return; // edited again meanwhile
                         var td = cellFor(sent[k]);
                         if (refusedCells.indexOf(td) !== -1) return;
-                        delete dirty[k];
-                        if (td) td.classList.remove('is-dirty');
+                        stored[k] = sent[k].value === '\u2014' ? '' : sent[k].value;
+                        if (td) settleCell(td.querySelector('[data-field]')); // stays marked if it was edited again meanwhile
+                        else delete dirty[k];
                     });
                     refusedCells.forEach(function (td) { if (td) td.classList.add('is-invalid'); });
 
@@ -544,10 +660,16 @@
     });
 
     discardBtn.addEventListener('click', function () {
-        askFirst({ title: 'Discard all unsaved changes?', text: 'The table goes back to what is saved in Elementor.', yes: 'Discard' }).then(function (sure) {
+        askFirst({ title: 'Discard all unsaved changes?', text: 'The table goes back to what is saved in Elementor. Ctrl+Z brings your changes back.', yes: 'Discard' }).then(function (sure) {
             if (!sure) return;
-            dirty = {}; // so the browser does not ask a second time
-            location.reload();
+            endTyping();
+            batch = []; // one step, so Ctrl+Z brings all the edits back
+            Object.values(dirty).forEach(function (c) {
+                var td = cellFor(c), el = td && td.querySelector('[data-field]');
+                if (el) putValue(el, stored[cellKey(el)]);
+            });
+            if (batch.length) steps.push(batch);
+            batch = null;
         });
     });
 
@@ -714,7 +836,6 @@
 
     function closeFontDropdown() {
         if (activeFontDrop) {
-            if (activeFontDrop._cleanup) activeFontDrop._cleanup();
             activeFontDrop.remove();
             activeFontDrop = null;
         }
@@ -725,6 +846,54 @@
             closeFontDropdown();
         }
     });
+
+    // Fills a scrolling box with the font names that match a search. There can be 1500 of them, so only the
+    // rows in sight exist, and only their fonts are loaded. An empty search opens at the current font.
+    function fontList(box, current, makeRow) {
+        var ROW = 38, HEAD = 34; // heights in px
+        var rows = [], loading;
+
+        box.addEventListener('scroll', draw);
+
+        return function show(query) {
+            var q = query.toLowerCase(), top = 0;
+            rows = [];
+            box.textContent = '';
+            dropdownGroups.forEach(function (g) {
+                var names = q ? g.fonts.filter(function (f) { return f.toLowerCase().indexOf(q) !== -1; }) : g.fonts;
+                if (!names.length) return;
+                var group = make('div', 'bnp-fd-group');
+                group.style.height = HEAD + names.length * ROW + 'px';
+                group.appendChild(make('div', 'bnp-fd-group-header', g.label));
+                box.appendChild(group);
+                names.forEach(function (f, i) { rows.push({ font: f, group: group, at: HEAD + i * ROW, top: top + HEAD + i * ROW }); });
+                top += HEAD + names.length * ROW;
+            });
+            if (!rows.length) { box.appendChild(make('div', 'bnp-fd-empty', 'No fonts match \u201c' + query + '\u201d')); return; }
+
+            var at = !q && rows.filter(function (row) { return row.font === current(); })[0];
+            box.scrollTop = at ? at.top - (box.clientHeight - ROW) / 2 : 0;
+            draw();
+        };
+
+        function draw() {
+            var from = box.scrollTop - ROW * 5, to = box.scrollTop + box.clientHeight + ROW * 5;
+            rows.forEach(function (row) {
+                var near = row.top > from && row.top < to;
+                if (near === !!row.el) return;
+                if (!near) { row.el.remove(); row.el = null; return; }
+                row.el = makeRow(row.font);
+                row.el.style.top = row.at + 'px';
+                if (row.font === current()) row.el.classList.add('is-active');
+                row.group.appendChild(row.el);
+            });
+            // Not for fonts that only fly past
+            clearTimeout(loading);
+            loading = setTimeout(function () {
+                rows.forEach(function (row) { if (row.el) loadGoogleFont(row.font); });
+            }, 90);
+        }
+    }
 
     function openFontDropdown(familySpan) {
         closeFontDropdown();
@@ -739,141 +908,24 @@
 
         var searchInput   = drop.querySelector('.bnp-fd-search');
         var list          = drop.querySelector('.bnp-fd-list');
-        var CHUNK         = 60;
-        var flatList      = [];
-        var rendered      = 0;
-        var prevObs       = null;
-        var sentinelObs   = null;
         var searchDebounce = null;
-
-        // Clean up observers when dropdown closes
-        drop._cleanup = function () {
-            if (sentinelObs) sentinelObs.disconnect();
-            if (prevObs)     prevObs.disconnect();
-        };
-
-        // Build a flat [ {type:'header',label} | {type:'font',name} ] array
-        function buildFlat(query) {
-            var q = (query || '').toLowerCase();
-            var out = [];
-            dropdownGroups.forEach(function (g) {
-                var fonts = q
-                    ? g.fonts.filter(function (f) { return f.toLowerCase().indexOf(q) !== -1; })
-                    : g.fonts;
-                if (!fonts.length) return;
-                out.push({ type: 'header', label: g.label });
-                fonts.forEach(function (f) { out.push({ type: 'font', name: f }); });
-            });
-            return out;
-        }
-
-        function makeFontItem(fontName) {
-            var item = document.createElement('div');
-            item.className = 'bnp-fd-item' + (fontName === current ? ' is-active' : '');
-            var prev = document.createElement('span');
-            prev.className    = 'bnp-fd-preview';
-            prev.dataset.font = fontName;
-            prev.style.fontFamily = '\'' + fontName.replace(/'/g, "\\'") + '\'';
-            prev.textContent  = 'Aa';
-            var nm = document.createElement('span');
-            nm.className = 'bnp-fd-name';
-            nm.textContent = fontName;
+        var fonts = fontList(list, function () { return current; }, function (name) {
+            var item = make('div', 'bnp-fd-item');
+            var prev = make('span', 'bnp-fd-preview', 'Aa');
+            prev.style.fontFamily = cssFontName(name);
             item.appendChild(prev);
-            item.appendChild(nm);
+            item.appendChild(make('span', 'bnp-fd-name', name));
             item.addEventListener('mousedown', function (e) {
                 e.preventDefault();
-                applyFont(familySpan, fontName);
+                applyFont(familySpan, name);
                 closeFontDropdown();
             });
             return item;
-        }
-
-        function renderChunk() {
-            var end  = Math.min(rendered + CHUNK, flatList.length);
-            var frag = document.createDocumentFragment();
-            for (var i = rendered; i < end; i++) {
-                var entry = flatList[i];
-                if (entry.type === 'header') {
-                    var h = document.createElement('div');
-                    h.className   = 'bnp-fd-group-header';
-                    h.textContent = entry.label;
-                    frag.appendChild(h);
-                } else {
-                    frag.appendChild(makeFontItem(entry.name));
-                }
-            }
-            rendered = end;
-            list.appendChild(frag);
-
-            // Register new preview spans with the lazy-load observer
-            if (prevObs) {
-                list.querySelectorAll('.bnp-fd-preview:not([data-fo])').forEach(function (el) {
-                    el.dataset.fo = '1';
-                    prevObs.observe(el);
-                });
-            }
-
-            // Replace the scroll sentinel
-            var old = list.querySelector('.bnp-fd-sentinel');
-            if (old) { if (sentinelObs) sentinelObs.unobserve(old); old.remove(); }
-            if (rendered < flatList.length) {
-                var sentinel = document.createElement('div');
-                sentinel.className = 'bnp-fd-sentinel';
-                list.appendChild(sentinel);
-                if (sentinelObs) sentinelObs.observe(sentinel);
-            }
-        }
-
-        function resetList(query) {
-            if (sentinelObs) sentinelObs.disconnect();
-            if (prevObs)     prevObs.disconnect();
-            list.innerHTML = '';
-            rendered = 0;
-            flatList = buildFlat(query);
-
-            if (!flatList.length) {
-                var none = document.createElement('div');
-                none.className   = 'bnp-fd-empty';
-                none.textContent = 'No fonts match \u201c' + (query || '') + '\u201d';
-                list.appendChild(none);
-                return;
-            }
-
-            if (window.IntersectionObserver) {
-                // Load Google Font stylesheet when a preview "Aa" span enters the viewport
-                prevObs = new IntersectionObserver(function (entries) {
-                    entries.forEach(function (entry) {
-                        if (!entry.isIntersecting) return;
-                        loadGoogleFont(entry.target.dataset.font);
-                        prevObs.unobserve(entry.target);
-                    });
-                }, { root: list, rootMargin: '120px 0px' });
-
-                // Append next chunk when the sentinel reaches the viewport
-                sentinelObs = new IntersectionObserver(function (entries) {
-                    if (entries[0].isIntersecting) renderChunk();
-                }, { root: list });
-            }
-
-            renderChunk();
-
-            var active = list.querySelector('.is-active');
-            if (active) setTimeout(function () { active.scrollIntoView({ block: 'nearest' }); }, 0);
-        }
+        });
 
         searchInput.addEventListener('input', function () {
             clearTimeout(searchDebounce);
-            searchDebounce = setTimeout(function () { resetList(searchInput.value.trim()); }, 150);
-        });
-
-        // Scroll fallback for browsers without IntersectionObserver
-        list.addEventListener('scroll', function () {
-            if (window.IntersectionObserver) return;
-            var lr = list.getBoundingClientRect();
-            list.querySelectorAll('.bnp-fd-preview:not([data-fo])').forEach(function (el) {
-                var r = el.getBoundingClientRect();
-                if (r.top < lr.bottom + 120) { el.dataset.fo = '1'; loadGoogleFont(el.dataset.font); }
-            });
+            searchDebounce = setTimeout(function () { fonts(searchInput.value.trim()); }, 100);
         });
 
         document.body.appendChild(drop);
@@ -890,8 +942,7 @@
         searchInput.focus();
         activeFontDrop = drop;
 
-        // Show the full browsable list immediately — no typing required
-        resetList('');
+        fonts(''); // everything, no typing required
     }
 
     function applyFont(familySpan, fontName) {
@@ -901,12 +952,6 @@
         var row = familySpan.closest('tr');
         if (row) updatePreviewCell(row);
     }
-
-    // Init existing family spans
-    document.querySelectorAll('[data-field="family"]').forEach(function (span) {
-        span.setAttribute('contenteditable', 'false');
-        span.style.cursor = 'pointer';
-    });
 
     // Family click — delegated so new font rows work automatically
     document.addEventListener('click', function (e) {
@@ -1000,44 +1045,107 @@
 
             askFirst({
                 title: 'Delete ' + checked.length + ' item' + (checked.length !== 1 ? 's' : '') + '?',
-                text:  'This cannot be undone.',
+                text:  'Pages that use ' + (checked.length !== 1 ? 'them' : 'it') + ' lose that style. You can bring ' + (checked.length !== 1 ? 'them' : 'it') + ' back from History.',
                 list:  names,
                 yes:   'Delete'
-            }).then(function (sure) { if (sure) deleteRows(checked); });
+            }).then(function (sure) { if (sure) deleteRows(checked, true); });
         });
     }
 
-    function deleteRows(checked) {
-        bulkDelete.disabled = true;
-
-        var rows     = checked.map(function (cb) { return cb.closest('tr'); });
-        var ids = checked.map(function (cb) { return cb.dataset.id; });
-
-        rows.forEach(function (r) { r.classList.add('bnp-deleting'); });
+    // The rows pulse while the site works, and the button too if it was used
+    function deleteRows(checks, byButton) {
+        var rows = checks.map(function (cb) { return cb.closest('tr'); });
+        var ids  = checks.map(function (cb) { return cb.dataset.id; });
+        busy(true);
 
         // One request for all of them: parallel requests would overwrite each other
         var form = new FormData();
         form.append('action', 'binaryplane_gm_delete_global');
         form.append('nonce',  nonce);
-        form.append('type',   checked[0].dataset.type);
+        form.append('type',   checks[0].dataset.type);
         form.append('ids',    JSON.stringify(ids));
 
         fetch(ajaxUrl, { method: 'POST', body: form }).then(function (r) { return r.json(); }).then(function (res) {
-            bulkDelete.disabled = false;
             var deleted = res.success ? res.data.deleted : [];
-            rows.forEach(function (row, i) {
-                if (deleted.indexOf(ids[i]) === -1) { row.classList.remove('bnp-deleting'); return; }
-                forgetEdits(ids[i]);
-                row.remove();
-            });
+            var gone = rows.filter(function (row, i) { return deleted.indexOf(ids[i]) !== -1; });
+            deleted.forEach(forgetEdits);
             if (!res.success) showToast(res.data || 'Could not delete', true);
+            rows.forEach(function (row) { if (gone.indexOf(row) === -1) row.classList.remove('bnp-deleting'); });
+            // They no longer count as ticked, so the bar leaves together with them
+            gone.forEach(function (row) { var cb = row.querySelector('.bnp-row-check'); cb.checked = false; cb.disabled = true; });
             syncBulkBar();
             syncSaveBar();
+            sendOff(gone, function () { syncCount(); syncBulkBar(); });
+            setTimeout(function () { busy(false, true); }, lessMotion.matches ? 0 : 300); // once the bar has faded
         }).catch(function () {
-            bulkDelete.disabled = false;
-            rows.forEach(function (r) { r.classList.remove('bnp-deleting'); });
+            busy(false);
             showToast('Could not reach the site. Try again.', true);
         });
+
+        function busy(on, keepRows) {
+            if (!keepRows) rows.forEach(function (r) { r.classList.toggle('bnp-deleting', on); });
+            if (!byButton) return;
+            bulkDelete.classList.toggle('is-busy', on);
+            bulkDelete.disabled = bulkCancel.disabled = on;
+            if (on) {
+                bulkDelete.insertAdjacentHTML('beforeend', dots);
+                bulkCount.textContent = 'Deleting ' + rows.length + ' item' + (rows.length !== 1 ? 's' : '') + '\u2026';
+            } else {
+                bulkDelete.querySelector('.bnp-dots').remove();
+                if (!keepRows) syncBulkBar();
+            }
+        }
+    }
+
+    function syncCount() {
+        var badge = document.querySelector('.bnp-tab[aria-current] .bnp-badge, .bnp-tab.is-active .bnp-badge');
+        if (badge) badge.textContent = document.querySelectorAll('.bnp-globals tbody tr').length;
+    }
+
+    // Deleted rows blur away to the right, cell after cell, then the rows below glide up into their place
+    function sendOff(rows, done) {
+        if (!rows.length || lessMotion.matches) { rows.forEach(function (r) { r.remove(); }); done(); return; }
+
+        var seen = rows.filter(inView);
+        var wait = 0;
+        seen.forEach(function (row, r) {
+            // Blurring each cell gets heavy with many rows: then a row leaves in one piece
+            var parts = seen.length > 4 ? [row] : Array.prototype.filter.call(row.cells, function (td) { return td.offsetWidth; });
+            parts.forEach(function (part, c) {
+                var delay = Math.min(r * 45 + c * 14, 240);
+                wait = Math.max(wait, delay + 300);
+                part.animate([
+                    { opacity: 1, filter: 'blur(0)', transform: 'none' },
+                    { opacity: 0, filter: 'blur(8px)', transform: 'translateX(28px)' }
+                ], { duration: 300, delay: delay, easing: 'cubic-bezier(.4, 0, .7, .2)', fill: 'forwards' });
+            });
+        });
+        setTimeout(closeGap, wait);
+
+        function closeGap() {
+            var body = rows[0].parentNode;
+            if (!body) { done(); return; } // the table was refreshed meanwhile
+            var wrap   = body.closest('.bnp-table-wrap');
+            var height = wrap.offsetHeight;
+            var stay   = Array.prototype.filter.call(body.rows, function (row) { return rows.indexOf(row) === -1; });
+            var before = stay.map(function (row) { return row.getBoundingClientRect().top; });
+            rows.forEach(function (row) { row.remove(); });
+
+            var move = { duration: 420, easing: 'cubic-bezier(.16, 1, .3, 1)' };
+            stay.forEach(function (row, i) {
+                var by = before[i] - row.getBoundingClientRect().top;
+                if (by && inView(row)) row.animate([{ transform: 'translateY(' + by + 'px)' }, { transform: 'none' }], move);
+            });
+            wrap.style.overflowY = 'hidden'; // no scrollbar while the rows are still below the edge
+            wrap.animate([{ height: height + 'px' }, { height: wrap.offsetHeight + 'px' }], move);
+            setTimeout(function () { wrap.style.overflowY = ''; }, move.duration);
+            done();
+        }
+
+        function inView(row) {
+            var box = row.getBoundingClientRect();
+            return box.bottom > 0 && box.top < window.innerHeight;
+        }
     }
 
     /* ──────────────────────────────────────────────────
@@ -1148,6 +1256,9 @@
                     var newRow  = tbody.lastElementChild;
                     var nameEl  = newRow.querySelector('[data-field="name"]');
 
+                    initRow(newRow);
+                    syncCount();
+
                     // Scroll + focus the name cell
                     newRow.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
                     if (nameEl) {
@@ -1158,7 +1269,6 @@
                         var sel = window.getSelection();
                         sel.removeAllRanges();
                         sel.addRange(range);
-                        markDirty(nameEl);
                     }
                     // Apply current screen-opts visibility classes
                     applyScreenOpts();
@@ -1233,6 +1343,213 @@
     }
 
     /* ──────────────────────────────────────────────────
+       HISTORY PANEL
+       Saved changes of this plugin and its add-ons (see includes/history.php).
+       After an undo or redo add-ons get the event binaryplane:history with { source, id, redo }.
+    ────────────────────────────────────────────────── */
+
+    var historyBtn = document.getElementById('bnp-history-btn');
+    if (historyBtn) historyBtn.addEventListener('click', openHistory);
+
+    function make(tag, cls, text) {
+        var el = document.createElement(tag);
+        if (cls) el.className = cls;
+        if (text !== undefined) el.textContent = text; // always as text: names may come from an imported file
+        return el;
+    }
+
+    function openHistory() {
+        var dlg = make('dialog', 'bnp-ui bnp-history');
+        dlg.setAttribute('aria-labelledby', 'bnp-history-title');
+        dlg.innerHTML =
+            '<div class="bnp-history-box">' +
+                '<header class="bnp-history-head">' +
+                    '<div><h2 class="bnp-list-title" id="bnp-history-title">History</h2>' +
+                    '<p class="bnp-hint">Saved changes made on this screen. Changes made inside Elementor are not listed.</p></div>' +
+                    '<button class="bnp-btn bnp-btn--icon" type="button" aria-label="Close"><span class="dashicons dashicons-no-alt"></span></button>' +
+                '</header>' +
+                '<p class="bnp-history-msg" role="status"></p>' +
+                '<div class="bnp-history-list"><span class="bnp-dots" aria-label="Loading"><i></i><i></i><i></i></span></div>' +
+            '</div>';
+        var list  = dlg.querySelector('.bnp-history-list');
+        var msg   = dlg.querySelector('.bnp-history-msg');
+        var shown = 0;
+
+        dlg.querySelector('.bnp-btn--icon').addEventListener('click', function () { dlg.close(); });
+        dlg.addEventListener('click', function (e) { if (e.target === dlg) dlg.close(); }); // beside the panel
+        dlg.addEventListener('close', function () { dlg.remove(); });
+        document.body.appendChild(dlg);
+        dlg.showModal();
+        request('binaryplane_gm_history', {});
+
+        function say(text, isError) {
+            msg.textContent = '';
+            msg.classList.toggle('is-error', !!isError);
+            if (text) msg.appendChild(make('span', '', text));
+        }
+
+        function request(action, fields) {
+            var form = new FormData();
+            form.append('action', action);
+            form.append('nonce',  nonce);
+            if (shown) form.append('shown', shown);
+            Object.keys(fields).forEach(function (k) { form.append(k, fields[k]); });
+            dlg.querySelectorAll('.bnp-history-list button').forEach(function (b) { b.disabled = true; });
+
+            return fetch(ajaxUrl, { method: 'POST', body: form })
+                .then(function (r) { return r.json(); })
+                .then(function (res) {
+                    if (!res.success) { say(res.data || 'Something went wrong. Try again.', true); return null; }
+                    draw(res.data);
+                    return res.data;
+                })
+                .catch(function () { say('Could not reach the site. Try again.', true); return null; })
+                .then(function (data) {
+                    dlg.querySelectorAll('.bnp-history-list button').forEach(function (b) { b.disabled = false; });
+                    if (!data && !shown) list.textContent = '';
+                    return data;
+                });
+        }
+
+        function draw(data) {
+            var top = list.scrollTop, day = '';
+            list.textContent = '';
+            list.classList.toggle('is-first', !shown); // only the first time do the entries come in one by one
+            shown = Math.max(data.entries.length, 1);
+            data.entries.forEach(function (entry) {
+                if (entry.day !== day) list.appendChild(make('h3', 'bnp-history-day', day = entry.day));
+                list.appendChild(drawEntry(entry));
+            });
+            if (!data.entries.length) {
+                list.appendChild(make('p', 'bnp-history-empty', 'Nothing here yet. From now on, every change you save on this screen is listed here.'));
+            }
+            if (data.more) {
+                var more = make('button', 'bnp-btn bnp-btn--secondary bnp-history-more', 'Show more');
+                more.type = 'button';
+                more.addEventListener('click', function () { shown += 30; request('binaryplane_gm_history', {}); });
+                list.appendChild(more);
+            }
+            list.scrollTop = top;
+        }
+
+        function drawEntry(entry) {
+            var row  = make('article', 'bnp-history-entry' + (entry.undone ? ' is-undone' : ''));
+            var text = make('div', 'bnp-history-text');
+            text.appendChild(make('h4', '', entry.title));
+
+            var meta = make('p', 'bnp-history-meta', entry.clock + ' \u00b7 ' + entry.user);
+            if (entry.tag) meta.appendChild(make('span', 'bnp-history-tag', entry.tag));
+            text.appendChild(meta);
+            if (entry.undone) text.appendChild(make('p', 'bnp-history-meta', entry.undone));
+
+            var details = make('ul', 'bnp-history-details');
+            entry.details.forEach(function (d, i) {
+                var li = make('li', i > 2 ? 'is-extra' : '');
+                li.appendChild(make('span', 'bnp-history-label', d.label));
+                if (d.from) {
+                    li.appendChild(value(d.from));
+                    li.appendChild(make('span', 'bnp-history-arrow', '\u2192')).setAttribute('aria-label', 'to');
+                }
+                if (d.to) li.appendChild(d.from ? value(d.to) : make('span', 'bnp-history-note', d.to));
+                details.appendChild(li);
+            });
+            if (entry.details.length) text.appendChild(details);
+            if (entry.details.length > 3) {
+                var all = make('button', 'bnp-history-all', 'Show all ' + entry.details.length);
+                all.type = 'button';
+                all.addEventListener('click', function () {
+                    var open = details.classList.toggle('is-open');
+                    all.textContent = open ? 'Show less' : 'Show all ' + entry.details.length;
+                });
+                text.appendChild(all);
+            }
+            row.appendChild(text);
+
+            if (entry.can) {
+                var redo = entry.can === 'redo';
+                var btn  = make('button', 'bnp-btn bnp-btn--secondary bnp-history-do');
+                btn.type = 'button';
+                btn.appendChild(make('span', 'dashicons dashicons-' + entry.can));
+                btn.appendChild(document.createTextNode(redo ? ' Redo' : ' Undo'));
+                btn.setAttribute('aria-label', (redo ? 'Redo: ' : 'Undo: ') + entry.title);
+                btn.addEventListener('click', function () { step(entry, redo, btn); });
+                row.appendChild(btn);
+            }
+            return row;
+        }
+
+        function value(text) {
+            var el = make('span', 'bnp-history-value', text);
+            if (/^#[0-9a-f]{3,8}$/i.test(text)) {
+                var dot = make('i', 'bnp-history-dot');
+                dot.style.backgroundColor = text;
+                el.insertBefore(dot, el.firstChild);
+            }
+            return el;
+        }
+
+        function step(entry, redo, btn) {
+            if (entry.source === 'globals' && Object.keys(dirty).length) {
+                say('The table has unsaved changes. Save or discard them first.', true);
+                return;
+            }
+            var ask = !entry.removes.length ? Promise.resolve(true) : askFirst({
+                title: 'Remove ' + (entry.removes.length === 1 ? '\u201c' + entry.removes[0] + '\u201d' : entry.removes.length + ' items') + '?',
+                text:  'Pages that use ' + (entry.removes.length === 1 ? 'it' : 'them') + ' lose that style. You can bring ' + (entry.removes.length === 1 ? 'it' : 'them') + ' back from History.',
+                list:  entry.removes.length > 1 ? entry.removes : null,
+                yes:   'Remove'
+            });
+            ask.then(function (sure) {
+                if (!sure) return;
+                say('');
+                btn.classList.add('is-busy');
+                btn.insertAdjacentHTML('beforeend', dots);
+                request('binaryplane_gm_history_undo', { source: entry.source, id: entry.id, redo: redo ? '1' : '0' }).then(function (data) {
+                    if (!data) { btn.classList.remove('is-busy'); btn.lastChild.remove(); return; }
+                    // Say so once the table shows it too
+                    Promise.resolve(entry.source === 'globals' && refreshTable()).then(function () { say(data.message); });
+                    document.dispatchEvent(new CustomEvent('binaryplane:history', { detail: { source: entry.source, id: entry.id, redo: redo } }));
+                });
+            });
+        }
+    }
+
+    // Take the rows and the numbers in the tabs from a fresh copy of this page
+    var refreshes = 0;
+    function refreshTable() {
+        var mine = ++refreshes;
+        return fetch(location.href, { credentials: 'same-origin' }).then(function (r) { return r.text(); }).then(function (html) {
+            if (mine !== refreshes) return; // a newer copy is on its way
+            var page = new DOMParser().parseFromString(html, 'text/html');
+            var old  = document.querySelector('.bnp-globals tbody');
+            var now  = page.querySelector('.bnp-globals tbody');
+            if (!old !== !now) { location.reload(); return; } // the first item came or the last one went
+
+            var counts = page.querySelectorAll('.bnp-tab .bnp-badge');
+            document.querySelectorAll('.bnp-tab .bnp-badge').forEach(function (b, i) { if (counts[i]) b.textContent = counts[i].textContent; });
+            if (!old) return;
+
+            var was   = stored;
+            var edits = Object.values(dirty); // typed while the page was loading
+            old.replaceWith(document.importNode(now, true));
+            stored = {}; last = {}; steps = []; redos = []; typing = null;
+            document.querySelectorAll('.bnp-globals tbody tr').forEach(function (row) {
+                initRow(row);
+                var changed = Array.prototype.some.call(row.querySelectorAll('[data-field]'), function (el) { return was[cellKey(el)] !== stored[cellKey(el)]; });
+                if (!changed) return;
+                row.classList.add('bnp-row-highlight');
+                setTimeout(function () { row.classList.remove('bnp-row-highlight'); }, 1600);
+            });
+            edits.forEach(function (c) {
+                var td = cellFor(c);
+                if (td) putValue(td.querySelector('[data-field]'), c.value);
+            });
+            applyScreenOpts();
+            syncBulkBar();
+        }).catch(function () { location.reload(); });
+    }
+
+    /* ──────────────────────────────────────────────────
        RIGHT-CLICK CONTEXT MENU
     ────────────────────────────────────────────────── */
 
@@ -1273,9 +1590,9 @@
     function positionCtx(menu, x, y) {
         menu.style.left = x + 'px';
         menu.style.top  = y + 'px';
-        var r = menu.getBoundingClientRect();
-        if (r.right  > window.innerWidth  - 8) menu.style.left = (x - r.width)  + 'px';
-        if (r.bottom > window.innerHeight - 8) menu.style.top  = (y - r.height) + 'px';
+        var w = menu.offsetWidth, h = menu.offsetHeight; // the full size, also while it is still zooming in
+        if (x + w > window.innerWidth  - 8) menu.style.left = (x - w) + 'px';
+        if (y + h > window.innerHeight - 8) menu.style.top  = (y - h) + 'px';
     }
 
     function copyToClipboard(text, label) {
@@ -1317,35 +1634,10 @@
         copyToClipboard(JSON.stringify(data, null, 2), 'Copied as JSON');
     }
 
-    function deleteSingleRow(type, id, name, row) {
-        askFirst({ title: 'Delete \u201c' + name + '\u201d?', text: 'This cannot be undone.', yes: 'Delete' }).then(function (sure) {
-            if (sure) deleteRow(type, id, row);
+    function deleteSingleRow(name, row) {
+        askFirst({ title: 'Delete \u201c' + name + '\u201d?', text: 'Pages that use it lose that style. You can bring it back from History.', yes: 'Delete' }).then(function (sure) {
+            if (sure) deleteRows([row.querySelector('.bnp-row-check')]);
         });
-    }
-
-    function deleteRow(type, id, row) {
-        row.classList.add('bnp-deleting');
-        var form = new FormData();
-        form.append('action', 'binaryplane_gm_delete_global');
-        form.append('nonce',  nonce);
-        form.append('type',   type);
-        form.append('id',     id);
-        fetch(ajaxUrl, { method: 'POST', body: form })
-            .then(function (r) { return r.json(); })
-            .then(function (res) {
-                if (res.success) {
-                    forgetEdits(id);
-                    row.remove(); syncBulkBar();
-                    syncSaveBar();
-                } else {
-                    row.classList.remove('bnp-deleting');
-                    showToast(res.data || 'Could not delete', true);
-                }
-            })
-            .catch(function () {
-                row.classList.remove('bnp-deleting');
-                showToast('Could not reach the site. Try again.', true);
-            });
     }
 
     function duplicateRow(sourceRow, type, id) {
@@ -1362,16 +1654,12 @@
                 var html = type === 'font' ? buildFontRow(d.id, d) : buildColorRow(d.id, d);
                 sourceRow.insertAdjacentHTML('afterend', html);
                 var newRow = sourceRow.nextElementSibling;
+                initRow(newRow);
+                syncCount();
                 var nameEl = newRow.querySelector('[data-field="name"]');
                 newRow.classList.add('bnp-row-highlight');
                 setTimeout(function () { newRow.classList.remove('bnp-row-highlight'); }, 1200);
-                if (nameEl) { newRow.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); nameEl.focus(); markDirty(nameEl); }
-                if (type === 'font') {
-                    var famEl = newRow.querySelector('[data-field="family"]');
-                    if (famEl) famEl.setAttribute('contenteditable', 'false');
-                    var fam = d.family && d.family !== '—' ? d.family : null;
-                    if (fam) updatePreviewCell(newRow);
-                }
+                if (nameEl) { newRow.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); nameEl.focus(); }
                 applyScreenOpts();
             })
             .catch(function () { showToast('Could not reach the site. Try again.', true); });
@@ -1452,7 +1740,7 @@
                 icon: 'dashicons-trash',
                 label: 'Delete',
                 danger: true,
-                action: function () { deleteSingleRow(type, id, name, row); }
+                action: function () { deleteSingleRow(name, row); }
             });
         }
 
@@ -1685,98 +1973,16 @@
         placeThumb(group);
     }
 
-    // ── Modal family virtual-scroll state ──
-    var fmpFlatFontList = [];
-    var fmpFontRendered = 0;
-    var fmpFontPrevObs  = null;
-    var fmpFontSentObs  = null;
-    var FMP_FONT_CHUNK  = 60;
-
-    function fmpRenderFontChunk() {
-        if (!fmpFamilyList) return;
-        var end  = Math.min(fmpFontRendered + FMP_FONT_CHUNK, fmpFlatFontList.length);
-        var frag = document.createDocumentFragment();
-        for (var i = fmpFontRendered; i < end; i++) {
-            var item = fmpFlatFontList[i];
-            if (item.type === 'header') {
-                var h = document.createElement('div');
-                h.className   = 'bnp-fd-group-header';
-                h.textContent = item.label;
-                frag.appendChild(h);
-            } else {
-                var el = document.createElement('div');
-                el.className       = 'bnp-fmp-fl-item';
-                el.dataset.font    = item.name;
-                el.style.fontFamily = cssFontName(item.name) + ', sans-serif';
-                el.textContent     = item.name;
-                frag.appendChild(el);
-            }
-        }
-        fmpFontRendered = end;
-        fmpFamilyList.appendChild(frag);
-
-        // Wire lazy Google-font loading for new items
-        if (fmpFontPrevObs) {
-            fmpFamilyList.querySelectorAll('.bnp-fmp-fl-item:not([data-fo])').forEach(function (el) {
-                el.dataset.fo = '1';
-                if (el.dataset.font) fmpFontPrevObs.observe(el);
-            });
-        }
-
-        // Replace sentinel
-        var old = fmpFamilyList.querySelector('.bnp-fd-sentinel');
-        if (old) { if (fmpFontSentObs) fmpFontSentObs.unobserve(old); old.remove(); }
-        if (fmpFontRendered < fmpFlatFontList.length) {
-            var sentinel = document.createElement('div');
-            sentinel.className = 'bnp-fd-sentinel';
-            fmpFamilyList.appendChild(sentinel);
-            if (fmpFontSentObs) fmpFontSentObs.observe(sentinel);
-        }
-    }
+    var fmpFonts = fmpFamilyList && fontList(fmpFamilyList, function () { return fmpState.family; }, function (name) {
+        var item = make('div', 'bnp-fmp-fl-item', name);
+        item.dataset.font     = name;
+        item.style.fontFamily = cssFontName(name) + ', sans-serif';
+        return item;
+    });
 
     function fmpShowFamilyList(query) {
-        if (!fmpFamilyList) return;
-
-        // Tear down previous observers
-        if (fmpFontSentObs) fmpFontSentObs.disconnect();
-        if (fmpFontPrevObs) fmpFontPrevObs.disconnect();
-        fmpFamilyList.innerHTML = '';
-        fmpFontRendered = 0;
-
-        // Build flat list — show everything when query is empty
-        var q = (query || '').toLowerCase();
-        fmpFlatFontList = [];
-        dropdownGroups.forEach(function (g) {
-            var fonts = q
-                ? g.fonts.filter(function (f) { return f.toLowerCase().indexOf(q) !== -1; })
-                : g.fonts;
-            if (!fonts.length) return;
-            fmpFlatFontList.push({ type: 'header', label: g.label });
-            fonts.forEach(function (f) { fmpFlatFontList.push({ type: 'font', name: f }); });
-        });
-
-        if (!fmpFlatFontList.length) {
-            fmpFamilyList.innerHTML = '<div class="bnp-fmp-fl-empty">No fonts match</div>';
-            fmpFamilyList.style.display = 'block';
-            return;
-        }
-
-        if (window.IntersectionObserver) {
-            fmpFontPrevObs = new IntersectionObserver(function (entries) {
-                entries.forEach(function (entry) {
-                    if (!entry.isIntersecting) return;
-                    loadGoogleFont(entry.target.dataset.font);
-                    fmpFontPrevObs.unobserve(entry.target);
-                });
-            }, { root: fmpFamilyList, rootMargin: '120px 0px' });
-
-            fmpFontSentObs = new IntersectionObserver(function (entries) {
-                if (entries[0].isIntersecting) fmpRenderFontChunk();
-            }, { root: fmpFamilyList });
-        }
-
-        fmpRenderFontChunk();
-        fmpFamilyList.style.display = 'block';
+        fmpFamilyList.style.display = 'block'; // first, so that its height is known
+        fmpFonts(query);
     }
 
     function openFontModal(triggerBtn) {
@@ -1956,13 +2162,17 @@
             if (fmpState.family && googleFontSet[fmpState.family]) loadGoogleFont(fmpState.family);
             fmpApplyToPreview();
         });
+        // The chosen name is not a search: open with every font, and select the name so typing replaces it
         fmpFamilyInput.addEventListener('focus', function () {
-            // Always show the list on focus (full list if input is empty, filtered if not)
-            fmpShowFamilyList(fmpFamilyInput.value.trim());
+            fmpShowFamilyList('');
+            fmpFamilyInput.select();
+        });
+        fmpFamilyInput.addEventListener('click', function () {
+            if (fmpFamilyList.style.display === 'none') fmpShowFamilyList(''); // still focused after a font was picked
         });
         fmpFamilyInput.addEventListener('blur', function () {
             setTimeout(function () {
-                if (fmpFamilyList) fmpFamilyList.style.display = 'none';
+                if (fmpFamilyList && document.activeElement !== fmpFamilyInput) fmpFamilyList.style.display = 'none';
             }, 160);
         });
     }
@@ -1978,16 +2188,6 @@
             fmpFamilyList.style.display = 'none';
             if (googleFontSet[f]) loadGoogleFont(f);
             fmpApplyToPreview();
-        });
-
-        // Scroll fallback: load Google Fonts on scroll for browsers without IntersectionObserver
-        fmpFamilyList.addEventListener('scroll', function () {
-            if (window.IntersectionObserver) return;
-            var lr = fmpFamilyList.getBoundingClientRect();
-            fmpFamilyList.querySelectorAll('.bnp-fmp-fl-item:not([data-fo])').forEach(function (el) {
-                var r = el.getBoundingClientRect();
-                if (r.top < lr.bottom + 120) { el.dataset.fo = '1'; loadGoogleFont(el.dataset.font); }
-            });
         });
     }
 
@@ -2124,6 +2324,7 @@
         fontModalApply.addEventListener('click', function () {
             if (!fmpSourceRow) { closeFontModal(); return; }
             var row = fmpSourceRow;
+            batch = []; // one step for undo
 
             // Only what was changed here is marked as edited
             // Family
@@ -2165,6 +2366,9 @@
                     markDirty(el);
                 });
             });
+
+            if (batch.length) steps.push(batch);
+            batch = null;
 
             // Refresh the chip in the table
             updatePreviewCell(row);

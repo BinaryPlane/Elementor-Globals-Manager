@@ -52,7 +52,7 @@ add_action('wp_ajax_binaryplane_gm_import_globals', function () {
             return new WP_Error('empty', 'Nothing was imported: no item in this file has a usable ID.');
         }
         return $counts;
-    });
+    }, 'import');
 
     if (is_wp_error($counts)) wp_send_json_error($counts->get_error_message());
 

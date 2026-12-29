@@ -49,7 +49,7 @@ This plugin is made by BinaryPlane. It is not affiliated with or endorsed by Ele
 
 = Can I undo an import? =
 
-Not with one click. Use **Export all** first and keep the file. Importing it later puts those values back. Styles that were added after the export stay in place.
+Yes. Open **History** and press Undo next to the import. The last 200 saved changes are kept there: edits, imports, and styles you added, copied or deleted. Before a big import it is still wise to use **Export all** and keep the file.
 
 = What happens to values that are not in my file? =
 
@@ -88,6 +88,8 @@ The plugin's own screen uses the DM Sans typeface by The DM Sans Project Authors
 
 = 3.2.0 =
 * New design.
+* New History panel: see what was changed, when and by whom, and undo or redo it, also after saving.
+* Ctrl+Z and Ctrl+Y work in the table. A value that is back to what is saved is no longer marked as changed.
 * Font and color names stay in view while you scroll sideways.
 * Desktop, tablet and mobile columns can be switched on and off above the table.
 * Questions and errors appear in the page instead of in browser pop-ups.

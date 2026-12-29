@@ -68,6 +68,10 @@ function binaryplane_gm_render_page() {
 
             <div class="bnp-actions">
 
+                <button class="bnp-btn bnp-btn--secondary" id="bnp-history-btn" type="button" aria-haspopup="dialog">
+                    <span class="dashicons dashicons-backup"></span> History
+                </button>
+
                 <!-- Tab-scoped export -->
                 <?php if (in_array($active_tab, ['fonts', 'colors'], true)): ?>
                 <a href="<?php echo esc_url(binaryplane_gm_export_url('json', $active_tab, $active_tab, $base_url)); ?>"

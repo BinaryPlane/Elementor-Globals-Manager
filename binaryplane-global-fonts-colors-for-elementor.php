@@ -22,6 +22,7 @@ define('BINARYPLANE_GM_URL', plugin_dir_url(__FILE__));
 
 require_once BINARYPLANE_GM_DIR . 'includes/helpers.php';
 require_once BINARYPLANE_GM_DIR . 'includes/normalization.php';
+require_once BINARYPLANE_GM_DIR . 'includes/history.php';
 require_once BINARYPLANE_GM_DIR . 'includes/export.php';
 require_once BINARYPLANE_GM_DIR . 'includes/ajax.php';
 require_once BINARYPLANE_GM_DIR . 'includes/import.php';
@@ -34,12 +35,31 @@ add_action('admin_menu', function () {
         'Elementor Globals',
         'manage_options',
         'bnp-elementor-globals',
-        'binaryplane_gm_render_page',
+        function () {
+            ob_start(); // sent in one go, so that the table does not appear row by row
+            binaryplane_gm_render_page();
+            ob_end_flush();
+        },
         // WordPress recolors an SVG given this way to match the admin color scheme
         'data:image/svg+xml;base64,' . base64_encode(file_get_contents(BINARYPLANE_GM_DIR . 'admin/menu-icon.svg')), // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A file inside this plugin.
         25
     );
 });
+
+/* ── Show the page once it is complete: its font first, then everything up to our script at the end ── */
+add_action('admin_head-toplevel_page_bnp-elementor-globals', function () {
+    printf(
+        '<link rel="preload" href="%s" as="font" type="font/woff2" crossorigin>' . "\n" .
+        '<link rel="expect" href="#binaryplane-gm-script-js" blocking="render">' . "\n",
+        esc_url(BINARYPLANE_GM_URL . 'admin/fonts/dm-sans-latin-wght-normal.woff2')
+    );
+});
+
+/* ── Footer: Elementor asks for its own rating on every screen with "elementor" in its ID ── */
+add_filter('admin_footer_text', function ($text) {
+    $screen = function_exists('get_current_screen') ? get_current_screen() : null;
+    return $screen && $screen->id === 'toplevel_page_bnp-elementor-globals' ? '' : $text;
+}, 100);
 
 /* ── Enqueue admin assets ── */
 add_action('admin_enqueue_scripts', function ($hook) {
