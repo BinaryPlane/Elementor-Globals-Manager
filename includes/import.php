@@ -128,11 +128,15 @@ function binaryplane_gm_import_parse_csv($raw) {
         $record = array_combine($headers, array_slice(array_pad($row, $count, ''), 0, $count));
 
         if ($current === 'colors') {
-            $out['colors'][] = [
+            $color = [
                 'id'    => $record['ID']        ?? '',
                 'label' => $record['Name']      ?? '',
                 'value' => $record['Hex Value'] ?? '',
             ];
+            foreach (binaryplane_gm_extra_fields('color') as $field => $extra) {
+                if (isset($record[$extra['label']])) $color[$field] = $record[$extra['label']];
+            }
+            $out['colors'][] = $color;
             continue;
         }
 
@@ -165,8 +169,16 @@ function binaryplane_gm_apply_color_to_item(array $color, array &$item) {
 
     $value = binaryplane_gm_parse_color($color['value'] ?? '');
     if ($value) $item['color'] = $value;
+    $skipped = $value === null ? 1 : 0;
 
-    return $value === null ? 1 : 0;
+    foreach (binaryplane_gm_extra_fields('color') as $field => $extra) {
+        if (!array_key_exists($field, $color)) continue;
+        $value = binaryplane_gm_parse_color($color[$field]);
+        if ($value === null)   $skipped++;
+        elseif ($value === '') unset($item[$extra['key']]);
+        else                   $item[$extra['key']] = $value;
+    }
+    return $skipped;
 }
 
 function binaryplane_gm_apply_font_to_item(array $font, array &$item) {
@@ -177,8 +189,8 @@ function binaryplane_gm_apply_font_to_item(array $font, array &$item) {
     if (empty($item['typography_typography'])) $item['typography_typography'] = 'custom';
 
     $skipped = 0;
-    $set     = function ($field, $bp, $raw) use (&$item, &$skipped) {
-        $key   = binaryplane_gm_get_elementor_key($field, $bp);
+    $set     = function ($field, $bp, $raw, $key = '') use (&$item, &$skipped) {
+        $key   = $key ?: binaryplane_gm_get_elementor_key($field, $bp);
         $value = binaryplane_gm_parse_value($field, $raw);
         if ($value === null) {
             $skipped++;
@@ -191,6 +203,9 @@ function binaryplane_gm_apply_font_to_item(array $font, array &$item) {
 
     foreach (['family', 'style', 'transform', 'decoration'] as $field) {
         if (array_key_exists($field, $font)) $set($field, '', $font[$field]);
+    }
+    foreach (binaryplane_gm_extra_fields('font') as $field => $extra) {
+        if (array_key_exists($field, $font)) $set($extra['for'] ?? $field, '', $font[$field], $extra['key']);
     }
 
     foreach (array_merge(['desktop', 'tablet', 'mobile'], BINARYPLANE_GM_EXTRA_BREAKPOINTS) as $bp) {

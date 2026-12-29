@@ -7,6 +7,14 @@
     var ajaxUrl = bnpData.ajaxUrl;
     var nonce   = bnpData.nonce;
     var screens = bnpData.screens; // biggest first: { bp, cls, label, icon, size, extra }
+    var extras  = bnpData.extras;  // values of add-ons, see binaryplane_gm_extra_fields(): type => field => { key, label, for, bp }
+
+    // The add-on's field that stands in for a normal one on a screen, e.g. style_tablet, or undefined
+    function extraOn(type, field, bp) {
+        return Object.keys(extras[type]).filter(function (f) { return extras[type][f].for === field && extras[type][f].bp === bp; })[0];
+    }
+    // The add-on's fields with a column of their own
+    var extraColumns = Object.keys(extras.color).filter(function (f) { return !extras.color[f].for; });
 
     var dirty      = {};
     var saveBar    = document.getElementById('bnp-save-bar');
@@ -89,9 +97,10 @@
 
     function openColorPicker(swatchWrap, hexSpan, colorId) {
         closeActivePopover();
+        var extra = extras.color[hexSpan.dataset.field];
 
         var currentHex = hexSpan.textContent.trim();
-        if (currentHex === '—') currentHex = '';
+        if (currentHex === '—') currentHex = hexSpan.dataset.from || '';
 
         // Ensure 6-digit hex for native input
         var parsed = parseColor(currentHex);
@@ -137,7 +146,8 @@
 
         // Set as properties, never as HTML: the stored value may come from an imported file
         var nameEl = swatchWrap.closest('tr').querySelector('[data-field="name"]');
-        pop.querySelector('.bnp-cp-header').textContent = (nameEl && nameEl.textContent.trim()) || 'Color';
+        pop.querySelector('.bnp-cp-header').textContent = ((nameEl && nameEl.textContent.trim()) || 'Color')
+            + (extra ? ', ' + (extra.for ? screens.filter(function (s) { return s.bp === extra.bp; })[0].label : extra.label).toLowerCase() : '');
         nativeInput.value    = hex6;
         hexInput.value       = parsed ? currentHex : '';
         rgbaInput.value      = parsed ? toRgbaString(rgba.r, rgba.g, rgba.b, rgba.a) : '';
@@ -199,29 +209,39 @@
             updatePreview(fullHex);
         });
 
-        // Apply button
-        pop.querySelector('.bnp-cp-apply').addEventListener('click', function () {
+        // Into the table. False when it is not a complete color yet
+        function commit() {
             var finalHex = hexInput.value.trim();
             if (finalHex && finalHex.charAt(0) !== '#') finalHex = '#' + finalHex;
 
             // Nothing picked, or not a complete color yet
-            if (!finalHex) { closeActivePopover(); return; }
-            if (!hexToRgba(finalHex)) { hexInput.focus(); hexInput.select(); return; }
+            if (!finalHex) return true;
+            if (!hexToRgba(finalHex)) { hexInput.focus(); hexInput.select(); return false; }
 
             // Update the hex span text + mark dirty
             hexSpan.textContent = finalHex;
             hexSpan.classList.remove('bnp-val-empty');
             markDirty(hexSpan);
 
-            // Update the swatch
-            var swatchEl = swatchWrap.querySelector('.bnp-swatch-color');
-            if (swatchEl) swatchEl.style.background = finalHex;
+            syncLooks(hexSpan);
+            return true;
+        }
+        pop.querySelector('.bnp-cp-apply').addEventListener('click', function () { if (commit()) closeActivePopover(); });
 
-            closeActivePopover();
-        });
+        document.body.appendChild(pop);
+        var startHex = hexInput.value;
+        document.dispatchEvent(new CustomEvent('binaryplane-gm:color-window', { detail: {
+            box: pop, field: hexSpan.dataset.field, screens: screens, placeThumb: placeThumb,
+            own: cellValue(hexSpan),
+            // Another field of the same color. A color that was picked here goes into the table first
+            open: function (field) {
+                if (hexInput.value !== startHex && !commit()) return;
+                openColorPicker(swatchWrap, hexSpan.closest('tr').querySelector('[data-field="' + field + '"]'), colorId);
+            },
+            clear: function () { putValue(hexSpan, ''); openColorPicker(swatchWrap, hexSpan, colorId); }
+        } }));
 
         // Position the popover below the swatch
-        document.body.appendChild(pop);
         var rect = swatchWrap.getBoundingClientRect();
         pop.style.top  = (rect.bottom + window.scrollY + 6) + 'px';
         pop.style.left = (rect.left  + window.scrollX)     + 'px';
@@ -240,8 +260,7 @@
         var wrap = e.target.closest('.bnp-swatch-wrap');
         if (!wrap) return;
         e.stopPropagation();
-        var row     = wrap.closest('tr');
-        var hexSpan = row ? row.querySelector('[data-field="value"]') : null;
+        var hexSpan = wrap.parentElement.querySelector('[data-field]');
         var colorId = hexSpan ? hexSpan.dataset.id : null;
         if (hexSpan && colorId) openColorPicker(wrap, hexSpan, colorId);
     });
@@ -370,6 +389,39 @@
         updatePreviewCell(row);
         placeWeights(row);
         ['size', 'weight', 'line_height', 'letter_spacing', 'word_spacing'].forEach(function (f) { trickle(row, f); });
+        trickleExtras(row);
+    }
+
+    // The same for the values of add-ons: dataset.from is what applies while they are empty
+    function trickleExtras(row) {
+        var type = row.querySelector('.bnp-row-check').dataset.type;
+        var cell = function (field) { return row.querySelector('[data-field="' + field + '"]'); };
+        var set  = function (el, from) { if (from) el.dataset.from = from; else delete el.dataset.from; };
+        var done = {};
+        Object.keys(extras[type]).forEach(function (field) {
+            var base = extras[type][field].for;
+            if (!base) { // a color in its own column
+                var el = cell(field), plain = cellValue(cell('value'));
+                set(el, plain);
+                el.title = plain && !cellValue(el) ? 'Not set here. ' + plain + ' is the normal color.' : '';
+                el.parentElement.querySelector('.bnp-swatch-color').style.background = cellValue(el) || plain;
+                return;
+            }
+            if (done[base]) return;
+            done[base] = true;
+            var from = cellValue(cell(base));
+            screens.forEach(function (s) {
+                var name = extraOn(type, base, s.bp), own = name && cellValue(cell(name));
+                if (name) set(cell(name), from);
+                if (own && s.bp !== 'widescreen') from = own;
+            });
+        });
+    }
+
+    // The font a screen uses
+    function familyOn(row, bp) {
+        var name = extraOn('font', 'family', bp), el = name && row.querySelector('[data-field="' + name + '"]');
+        return (el && (cellValue(el) || el.dataset.from)) || cellValue(row.querySelector('[data-field="family"]'));
     }
 
     // An empty cell shows in grey the value its screen takes from the next bigger one, down from desktop.
@@ -401,6 +453,7 @@
         if (el.classList.contains('bnp-own')) nameOwn(el);
         if (el.dataset.field === 'weight') paintCellTicker();
         if (el.dataset.type === 'font' && el.dataset.bp) trickle(el.closest('tr'), el.dataset.field);
+        else trickleExtras(el.closest('tr'));
         if (cellValue(el) === stored[key]) {
             delete dirty[key];
             // The weight cell holds three values
@@ -421,7 +474,9 @@
 
     // What the small screen icon beside a weight stands for
     function nameOwn(el) {
-        el.title = screens.filter(function (s) { return s.bp === el.dataset.bp; })[0].label + ' weight ' + el.textContent;
+        var extra = extras[el.dataset.type][el.dataset.field];
+        el.title = screens.filter(function (s) { return s.bp === (extra ? extra.bp : el.dataset.bp); })[0].label
+            + ' ' + (extra ? extra.for.replace('value', 'color') : 'weight') + ' ' + el.textContent;
         el.setAttribute('aria-label', el.title);
     }
 
@@ -463,8 +518,8 @@
     function syncLooks(el) {
         var row = el.closest('tr');
         if (el.dataset.type === 'font') { updatePreviewCell(row); return; }
-        var swatch = el.dataset.field === 'value' && row.querySelector('.bnp-swatch-color');
-        if (swatch) swatch.style.background = cellValue(el);
+        if (el.dataset.field === 'value') row.querySelector('.bnp-swatch-color').style.background = cellValue(el);
+        trickleExtras(row);
     }
 
     function stepBack(redo) {
@@ -498,18 +553,27 @@
         if (document.querySelector('dialog[open], .bnp-color-popover, .bnp-font-dropdown')) return;
         if (Array.prototype.some.call(document.querySelectorAll('.bnp-font-modal'), function (m) { return m.offsetParent || m.getClientRects().length; })) return;
 
+        var redo = key === 'y' || e.shiftKey;
+        if (!document.querySelector('.bnp-globals')) { // a tab without a table: the add-on it belongs to can use the keys
+            var free = document.dispatchEvent(new CustomEvent('binaryplane-gm:undo', { cancelable: true, detail: { redo: redo } }));
+            if (!free) e.preventDefault();
+            return;
+        }
         e.preventDefault();
-        stepBack(key === 'y' || e.shiftKey);
+        stepBack(redo);
     });
 
     /* ──────────────────────────────────────────────────
        INLINE EDITING  (event-delegated so new rows work)
     ────────────────────────────────────────────────── */
 
-    // The table cell an edit belongs to
-    function cellFor(c) {
-        var el = document.querySelector('[data-type="' + c.type + '"][data-id="' + CSS.escape(c.id) + '"][data-field="' + c.field + '"][data-bp="' + (c.bp === 'desktop' ? '' : c.bp) + '"]')
+    // The value an edit belongs to, and its table cell
+    function valueFor(c) {
+        return document.querySelector('[data-type="' + c.type + '"][data-id="' + CSS.escape(c.id) + '"][data-field="' + c.field + '"][data-bp="' + (c.bp === 'desktop' ? '' : c.bp) + '"]')
               || document.querySelector('[data-type="' + c.type + '"][data-id="' + CSS.escape(c.id) + '"][data-field="' + c.field + '"][data-bp="' + c.bp + '"]');
+    }
+    function cellFor(c) {
+        var el = valueFor(c);
         return el ? el.closest('td') : null;
     }
 
@@ -549,7 +613,7 @@
             el.classList.remove('bnp-val-empty');
             if (el.dataset.field === 'weight' && typing) { // only after a change made here
                 var row = el.closest('tr');
-                var fit = realWeight(text, row.querySelector('[data-field="family"]').textContent.trim());
+                var fit = realWeight(text, familyOn(row, el.dataset.bp));
                 if (fit !== text) { putValue(el, fit); updatePreviewCell(row); }
             }
         }
@@ -725,10 +789,10 @@
                     var refusedCells = refused.map(cellFor);
 
                     Object.keys(sent).forEach(function (k) {
-                        var td = cellFor(sent[k]);
+                        var el = valueFor(sent[k]), td = cellFor(sent[k]);
                         if (refusedCells.indexOf(td) !== -1) return;
                         stored[k] = sent[k].value === '\u2014' ? '' : sent[k].value;
-                        if (td) settleCell(td.querySelector('[data-field]')); // stays marked if it was edited again meanwhile
+                        if (el) settleCell(el); // stays marked if it was edited again meanwhile
                         else delete dirty[k];
                     });
                     refusedCells.forEach(function (td) { if (td) td.classList.add('is-invalid'); });
@@ -1336,6 +1400,16 @@
             .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
 
+    // As binaryplane_gm_own_icons() in page.php
+    function ownIcons(type, id, base, d) {
+        var html = '';
+        screens.forEach(function (s) {
+            var f = extraOn(type, base, s.bp);
+            if (f) html += '<span role="button" tabindex="0" spellcheck="false" class="bnp-own dashicons ' + s.icon + (d[f] ? '' : ' bnp-val-empty') + '" data-type="' + type + '" data-id="' + escH(id) + '" data-field="' + escH(f) + '" data-bp="">' + escH(d[f] || '\u2014') + '</span>';
+        });
+        return html && '<span class="bnp-owns bnp-owns--beside">' + html + '</span>';
+    }
+
     function buildFontRow(id, d) {
         d = d || {};
         var rFields = ['size', 'line_height', 'letter_spacing', 'word_spacing'];
@@ -1358,7 +1432,7 @@
         html += '<td class="col-preview"><button class="bnp-preview" type="button" title="Open this font" style="' + previewStyle + '" data-font-family="' + escH(fam) + '" data-font-label="' + escH(d.label || '') + '" data-font-style="' + escH(d.style || '') + '" data-font-transform="' + escH(d.transform || '') + '" data-font-decoration="' + escH(d.decoration || '') + '" data-font-weight="' + escH(weight) + '" data-font-size="' + escH((d.desktop && d.desktop.size) || '') + '">Aa</button></td>';
         html += '<td class="col-name"><span ' + ce + ' ' + da + ' data-field="name" data-bp="">' + escH(d.label || 'New Font Style') + '</span></td>';
         html += '<td class="col-id"><span class="bnp-id">' + eH + '</span></td>';
-        html += '<td><span ' + ce + ' ' + da + ' data-field="family" data-bp="">' + escH(fam || '—') + '</span></td>';
+        html += '<td><span ' + ce + ' ' + da + ' data-field="family" data-bp="">' + escH(fam || '—') + '</span>' + ownIcons('font', id, 'family', d) + '</td>';
         var buildFlatOpts = {
             style:      [['', '\u2014'], ['normal', 'Normal'], ['italic', 'Italic'], ['oblique', 'Oblique']],
             transform:  [['', '\u2014'], ['none', 'None'], ['capitalize', 'Capitalize'], ['uppercase', 'Uppercase'], ['lowercase', 'Lowercase']],
@@ -1367,7 +1441,7 @@
         ['style', 'transform', 'decoration'].forEach(function (f) {
             var cur   = (d[f] && d[f] !== '\u2014') ? d[f] : '';
             var entry = buildFlatOpts[f].find(function (o) { return o[0] === cur; }) || ['', '\u2014'];
-            html += '<td><span class="bnp-select-trigger" ' + da + ' data-field="' + f + '" data-bp="" data-value="' + escH(cur) + '">' + escH(entry[1]) + '</span></td>';
+            html += '<td><span class="bnp-select-trigger" ' + da + ' data-field="' + f + '" data-bp="" data-value="' + escH(cur) + '">' + escH(entry[1]) + '</span>' + ownIcons('font', id, f, d) + '</td>';
         });
         html += '<td class="col-weight"><span ' + ce + ' ' + da + ' data-field="weight" data-bp="desktop"' + ec(weight) + '>' + escH(fv(weight)) + '</span><span class="bnp-owns">';
         screens.forEach(function (s) {
@@ -1392,18 +1466,20 @@
         var eH  = escH(id);
         var ce  = 'contenteditable="true" spellcheck="false"';
         var da  = 'data-type="color" data-id="' + eH + '"';
-        var hex = (d.value && d.value !== '—') ? d.value : '';
-        var bg  = hex ? 'background:' + escH(hex) + ';' : 'background:#fff;';
         var html = '<tr data-new-row="1">';
         html += '<td class="col-check"><input type="checkbox" class="bnp-row-check" data-type="color" data-id="' + eH + '"></td>';
         html += '<td class="col-name"><span ' + ce + ' ' + da + ' data-field="name" data-bp="">' + escH(d.label || 'New Color') + '</span></td>';
         html += '<td class="col-id"><span class="bnp-id">' + eH + '</span></td>';
-        html += '<td><div class="bnp-color-cell">' +
-            '<button class="bnp-swatch-wrap" title="Pick color" type="button">' +
-            '<span class="bnp-swatch-color" style="' + bg + '"></span>' +
-            '</button>' +
-            '<span ' + ce + ' class="bnp-hex' + (hex ? '' : ' bnp-val-empty') + '" ' + da + ' data-field="value" data-bp="">' + escH(hex || '—') + '</span>' +
-            '</div></td>';
+        ['value'].concat(extraColumns).forEach(function (field) {
+            var hex = (d[field] && d[field] !== '—') ? d[field] : '';
+            html += '<td><div class="bnp-color-cell">' +
+                '<button class="bnp-swatch-wrap" title="Pick color" type="button">' +
+                '<span class="bnp-swatch-color" style="background:' + escH(hex || '#fff') + ';"></span>' +
+                '</button>' +
+                '<span ' + ce + ' class="bnp-hex' + (hex ? '' : ' bnp-val-empty') + '" ' + da + ' data-field="' + escH(field) + '" data-bp="">' + escH(hex || '—') + '</span>' +
+                (field === 'value' ? ownIcons('color', id, field, d) : '') +
+                '</div></td>';
+        });
         html += '</tr>';
         return html;
     }
@@ -1724,8 +1800,8 @@
                 setTimeout(function () { row.classList.remove('bnp-row-highlight'); }, 1600);
             });
             edits.forEach(function (c) {
-                var td = cellFor(c);
-                if (td) putValue(td.querySelector('[data-field]'), c.value);
+                var el = valueFor(c);
+                if (el) putValue(el, c.value);
             });
             applyScreenOpts();
             syncBulkBar();
@@ -1814,6 +1890,7 @@
             var hexEl = row.querySelector('[data-field="value"]');
             data.value = hexEl ? hexEl.textContent.trim() : '';
         }
+        Object.keys(extras[type]).forEach(function (f) { data[f] = cellValue(row.querySelector('[data-field="' + f + '"]')); });
         copyToClipboard(JSON.stringify(data, null, 2), 'Copied as JSON');
     }
 
@@ -2181,6 +2258,10 @@
             ['size', 'weight', 'line_height', 'letter_spacing', 'word_spacing'].forEach(function (f) {
                 html += savedRow(fieldLabels[f], bpData[f] || '—');
             });
+            ['family', 'style', 'transform', 'decoration'].forEach(function (f) {
+                var name = extraOn('font', f, b.bp), v = name && fmpSavedState.extra[name];
+                if (v) html += savedRow(f.charAt(0).toUpperCase() + f.slice(1), (fmpFlatLabels[f] || {})[v] || v);
+            });
             html += '</div>';
         });
         html += '</div>';
@@ -2190,12 +2271,32 @@
 
     // The value a screen shows: its own, else that of the next bigger screen, down from desktop.
     // Widescreen, the only one above desktop, takes it from desktop.
+    function fmpOwn(bp, field) { // set for this screen itself
+        if (!(field in fmpState)) return fmpState.bp[bp][field];
+        return bp === 'desktop' ? fmpState[field] : fmpState.extra[extraOn('font', field, bp)] || ''; // family, style, transform, decoration
+    }
     function fmpSource(bp, field) { // the screen it comes from
         var i = screens.map(function (s) { return s.bp; }).indexOf(bp);
-        while (!fmpState.bp[screens[i].bp][field] && screens[i].bp !== 'desktop') i += screens[i].bp === 'widescreen' ? 1 : -1;
+        while (!fmpOwn(screens[i].bp, field) && screens[i].bp !== 'desktop') i += screens[i].bp === 'widescreen' ? 1 : -1;
         return screens[i];
     }
-    function fmpValueOn(bp, field) { return fmpState.bp[fmpSource(bp, field).bp][field]; }
+    function fmpValueOn(bp, field) { return fmpOwn(fmpSource(bp, field).bp, field); }
+
+    // The icon of the screen that an empty field takes its value from, beside the label. No source: no icon
+    function markSource(label, source) {
+        var icon = label.querySelector('.bnp-from');
+        if (!source) { if (icon) icon.remove(); return; }
+        var look = 'bnp-from dashicons ' + source.icon;
+        if (icon && icon.className === look) return;
+        if (!icon) {
+            icon = make('span');
+            icon.setAttribute('role', 'img');
+            label.appendChild(icon);
+        }
+        icon.className = look;
+        icon.title     = 'Not set for this screen. It uses the value from ' + source.label + '.';
+        icon.setAttribute('aria-label', icon.title);
+    }
 
     // Empty fields show in grey what the screen uses, and their slider stands there
     function fmpShowInherited() {
@@ -2204,7 +2305,7 @@
             var from    = source.bp === fmpActiveBp ? '' : fmpState.bp[source.bp][inp.dataset.field];
             var row     = inp.closest('.bnp-fmp-row');
             var label   = row.querySelector('.bnp-fmp-row-label');
-            if (from) label.dataset.from = 'from ' + source.label; else delete label.dataset.from;
+            markSource(label, from ? source : null);
             var unitSel = row.querySelector('.bnp-fmp-unit');
             var slider  = row.querySelector('.bnp-fmp-slider');
             // The unit goes along, but not while someone types here or after they chose another one
@@ -2227,12 +2328,13 @@
 
     function fmpApplyToPreview() {
         if (!fmpPreview) return;
-        var fam    = fmpState.family;
         var on     = function (field) { return fmpValueOn(fmpActiveBp, field); };
+        var fam    = on('family');
+        if (googleFontSet[fam]) loadGoogleFont(fam);
         fmpPreview.style.fontFamily     = (fam && fam !== '—') ? '"' + fam + '", sans-serif' : 'inherit';
-        fmpPreview.style.fontStyle      = fmpState.style      || '';
-        fmpPreview.style.textTransform  = fmpState.transform  || '';
-        fmpPreview.style.textDecoration = fmpState.decoration || '';
+        fmpPreview.style.fontStyle      = on('style')      || '';
+        fmpPreview.style.textTransform  = on('transform')  || '';
+        fmpPreview.style.textDecoration = on('decoration') || '';
         fmpPreview.style.fontWeight     = on('weight');
         // Per-BP properties — fmpPx handles px-only numbers, passes everything else through
         fmpPreview.style.fontSize      = fmpPx(on('size')) || '48px';
@@ -2241,6 +2343,11 @@
         fmpPreview.style.wordSpacing   = fmpPx(on('word_spacing'));
         fmpShowInherited();
         drawTicker();
+        // On every change, also of the screen: add-ons draw their own fields here
+        document.dispatchEvent(new CustomEvent('binaryplane-gm:font-window', { detail: {
+            box: fontModal, screen: fmpActiveBp, own: fmpOwn, source: fmpSource, markSource: markSource, placeThumb: placeThumb, familyField: fmpFamilyField,
+            set: function (bp, field, value) { fmpState.extra[extraOn('font', field, bp)] = value; fmpApplyToPreview(); }
+        } }));
     }
 
     // ── Weight ticker: a dot for each weight the font has. In this window, and under a weight cell in the table ──
@@ -2274,7 +2381,7 @@
         paintCellTicker();
         if (!fontModal || !fmpState.bp) return;
         var ticker = fontModal.querySelector('.bnp-ticker[data-bp="' + fmpActiveBp + '"]');
-        if (ticker) paintTicker(ticker, fmpState.family, fmpValueOn(fmpActiveBp, 'weight'), fmpState.bp[fmpActiveBp].weight);
+        if (ticker) paintTicker(ticker, fmpValueOn(fmpActiveBp, 'family'), fmpValueOn(fmpActiveBp, 'weight'), fmpState.bp[fmpActiveBp].weight);
     }
 
     function tickTip(ticker, weight) {
@@ -2358,7 +2465,7 @@
             else if (!past && s.bp !== 'widescreen') shown = v || shown;
             if (s.bp === 'desktop' && cellTicker.el.dataset.bp === 'widescreen') shown = v;
         });
-        paintTicker(cellTicker.ticker, row.querySelector('[data-field="family"]').textContent.trim(), own || shown, own);
+        paintTicker(cellTicker.ticker, familyOn(row, cellTicker.el.dataset.bp), own || shown, own);
     }
 
     function placeCellTicker() {
@@ -2432,23 +2539,43 @@
         placeThumb(group);
     }
 
-    var fmpFonts = fmpFamilyList && fontList(fmpFamilyList, fmpFamilyInput, function () { return fmpState.family; }, function (name) {
-        var item = make('div', 'bnp-fmp-fl-item', name);
-        item.dataset.font     = name;
-        item.style.fontFamily = cssFontName(name) + ', sans-serif';
-        return item;
-    }, function (name) {
-        fmpFamilyInput.value = name;
+    // A search field with the list of all fonts under it
+    function fmpFamilyField(input, box, get, set) {
+        var fonts = fontList(box, input, get, function (name) {
+            var item = make('div', 'bnp-fmp-fl-item', name);
+            item.dataset.font     = name;
+            item.style.fontFamily = cssFontName(name) + ', sans-serif';
+            return item;
+        }, function (name) {
+            input.value = name;
+            box.style.display = 'none';
+            set(name);
+        });
+        function open() {
+            box.style.display = 'block'; // first, so that its height is known
+            fonts('');
+        }
+        input.addEventListener('input', function () {
+            box.style.display = 'block'; // the list searches by itself
+            set(input.value.trim());
+        });
+        // The chosen name is not a search: open with every font, and select the name so typing replaces it
+        input.addEventListener('focus', function () { open(); input.select(); });
+        input.addEventListener('click', function () { if (box.style.display === 'none') open(); }); // still focused after a font was picked
+        // Escape closes the list first, the window only after that; the arrows open a closed list
+        input.addEventListener('keydown', function (e) {
+            var shown = box.style.display !== 'none';
+            if (e.key === 'Escape' && shown) { e.stopPropagation(); box.style.display = 'none'; }
+            if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !shown) { e.preventDefault(); e.stopImmediatePropagation(); open(); }
+        }, true);
+        input.addEventListener('blur', function () {
+            setTimeout(function () { if (document.activeElement !== input) box.style.display = 'none'; }, 160);
+        });
+    }
+    if (fmpFamilyInput) fmpFamilyField(fmpFamilyInput, fmpFamilyList, function () { return fmpState.family; }, function (name) {
         fmpState.family = name;
-        fmpFamilyList.style.display = 'none';
-        if (googleFontSet[name]) loadGoogleFont(name);
         fmpApplyToPreview();
     });
-
-    function fmpShowFamilyList(query) {
-        fmpFamilyList.style.display = 'block'; // first, so that its height is known
-        fmpFonts(query);
-    }
 
     function openFontModal(triggerBtn, screen) {
         if (!fontModal) return;
@@ -2468,8 +2595,13 @@
             style:      styleTrig ? (styleTrig.dataset.value  || '') : (triggerBtn.dataset.fontStyle     || ''),
             transform:  transTrig ? (transTrig.dataset.value  || '') : (triggerBtn.dataset.fontTransform  || ''),
             decoration: decorTrig ? (decorTrig.dataset.value  || '') : (triggerBtn.dataset.fontDecoration || ''),
+            extra:      {}, // of add-ons, e.g. style_tablet
             bp: {}
         };
+        Object.keys(extras.font).forEach(function (f) {
+            var el = row && row.querySelector('[data-field="' + f + '"]');
+            fmpState.extra[f] = el ? cellValue(el) : '';
+        });
 
         screens.forEach(function (s) {
             var bp = s.bp;
@@ -2527,8 +2659,6 @@
         var label = nameEl ? nameEl.textContent.trim() : (triggerBtn.dataset.fontLabel || fmpState.family || 'Font Preview');
         if (fontModalTitle) fontModalTitle.textContent = label || 'Font Preview';
 
-        // Load Google font and apply styles
-        if (fmpState.family && googleFontSet[fmpState.family]) loadGoogleFont(fmpState.family);
         fmpApplyToPreview();
 
         // Render saved-state reference panel and ensure it starts collapsed
@@ -2585,35 +2715,6 @@
         var inp = row.querySelector('.bnp-fmp-bp-input');
         if (inp) inp.value = sl.value;
         fmpFillSlider(sl);
-    }
-
-    // ── Family search input ──
-    if (fmpFamilyInput) {
-        fmpFamilyInput.addEventListener('input', function () {
-            fmpState.family = fmpFamilyInput.value.trim();
-            fmpFamilyList.style.display = 'block'; // the list searches by itself
-            if (fmpState.family && googleFontSet[fmpState.family]) loadGoogleFont(fmpState.family);
-            fmpApplyToPreview();
-        });
-        // The chosen name is not a search: open with every font, and select the name so typing replaces it
-        fmpFamilyInput.addEventListener('focus', function () {
-            fmpShowFamilyList('');
-            fmpFamilyInput.select();
-        });
-        fmpFamilyInput.addEventListener('click', function () {
-            if (fmpFamilyList.style.display === 'none') fmpShowFamilyList(''); // still focused after a font was picked
-        });
-        // Escape closes the list first, the window only after that; the arrows open a closed list
-        fmpFamilyInput.addEventListener('keydown', function (e) {
-            var open = fmpFamilyList.style.display !== 'none';
-            if (e.key === 'Escape' && open) { e.stopPropagation(); fmpFamilyList.style.display = 'none'; }
-            if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !open) { e.preventDefault(); e.stopImmediatePropagation(); fmpShowFamilyList(''); }
-        }, true);
-        fmpFamilyInput.addEventListener('blur', function () {
-            setTimeout(function () {
-                if (fmpFamilyList && document.activeElement !== fmpFamilyInput) fmpFamilyList.style.display = 'none';
-            }, 160);
-        });
     }
 
     // ── Pill buttons (style / transform / decoration) ──
@@ -2696,7 +2797,7 @@
         // A weight that was typed moves to one the font has
         fontModal.addEventListener('change', function (e) {
             if (!e.target.matches('.bnp-fmp-bp-input[data-field="weight"]') || !e.target.value) return;
-            e.target.value = realWeight(e.target.value, fmpState.family);
+            e.target.value = realWeight(e.target.value, fmpValueOn(e.target.dataset.bp, 'family'));
             e.target.dispatchEvent(new Event('input', { bubbles: true }));
         });
 
@@ -2782,6 +2883,11 @@
                 markDirty(trig);
             });
 
+            Object.keys(extras.font).forEach(function (f) {
+                var el = row.querySelector('[data-field="' + f + '"]');
+                if (el && fmpState.extra[f] !== fmpSavedState.extra[f]) putValue(el, fmpState.extra[f]);
+            });
+
             // Breakpoint fields
             screens.forEach(function (s) {
                 var bp = s.bp;
@@ -2810,7 +2916,9 @@
         var btn = e.target.closest('.bnp-preview, .bnp-own');
         if (!btn) return;
         e.stopPropagation();
-        openFontModal(btn, btn.dataset.bp);
+        var extra = btn.dataset.field && extras[btn.dataset.type][btn.dataset.field];
+        if (btn.dataset.type === 'color') openColorPicker(btn.closest('td').querySelector('.bnp-swatch-wrap'), btn, btn.dataset.id);
+        else openFontModal(btn, extra ? extra.bp : btn.dataset.bp);
     });
 
     /* ──────────────────────────────────────────────────

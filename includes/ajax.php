@@ -50,15 +50,16 @@ add_action('wp_ajax_binaryplane_gm_save_globals', function () {
             $raw   = $change['value'] ?? '';
             if ($id === '' || $field === '') continue;
 
+            $extra = binaryplane_gm_extra_fields($type)[$field] ?? null;
             if ($field === 'name') {
                 $key   = 'title';
                 $value = binaryplane_gm_text($raw);
             } elseif ($type === 'color') {
-                $key   = $field === 'value' ? 'color' : '';
+                $key   = $extra ? $extra['key'] : ($field === 'value' ? 'color' : '');
                 $value = binaryplane_gm_parse_color($raw);
             } else {
-                $key   = binaryplane_gm_get_elementor_key($field, $bp);
-                $value = binaryplane_gm_parse_value($field, $raw);
+                $key   = $extra ? $extra['key'] : binaryplane_gm_get_elementor_key($field, $bp);
+                $value = binaryplane_gm_parse_value($extra['for'] ?? $field, $raw);
             }
 
             $edit = ['type' => $type, 'id' => $id, 'field' => $field, 'bp' => $bp];

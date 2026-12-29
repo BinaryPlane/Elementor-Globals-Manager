@@ -102,6 +102,24 @@ function binaryplane_gm_get_colors($settings) {
     return binaryplane_gm_get_items($settings, BINARYPLANE_GM_COLOR_GROUPS);
 }
 
+/**
+ * Extra values that an add-on keeps with each font or color, e.g. a color for dark mode or italic on tablets.
+ * They are saved, undone, copied, exported and imported together with the font or color itself.
+ *
+ * @param string $type 'font' or 'color'
+ * @return array [field => [
+ *     'key'   => name in the kit item,
+ *     'label' => name for the History panel, the export file and a column of its own,
+ *     'hint'  => tooltip of that column,
+ *     // Only for values of one screen. They get no column, but a small screen icon beside the normal value:
+ *     'for'   => field it stands in for: family, style, transform, decoration, or value for a color,
+ *     'bp'    => screen, as in binaryplane_gm_screens(),
+ * ]]
+ */
+function binaryplane_gm_extra_fields($type) {
+    return (array) apply_filters('binaryplane_gm_extra_fields', [], $type);
+}
+
 /** Run $callback on the item with this ID. Returns whether one was found. */
 function binaryplane_gm_edit_item(array &$settings, array $groups, $id, callable $callback) {
     $found = false;

@@ -24,6 +24,7 @@ function binaryplane_gm_normalize_fonts($fonts) {
             'transform'  => $font['typography_text_transform']  ?? '',
             'decoration' => $font['typography_text_decoration'] ?? '',
         ];
+        foreach (binaryplane_gm_extra_fields('font') as $field => $extra) $row[$field] = $font[$extra['key']] ?? '';
 
         foreach (array_merge(['desktop', 'tablet', 'mobile'], BINARYPLANE_GM_EXTRA_BREAKPOINTS) as $bp) {
             $values = [];
@@ -45,11 +46,13 @@ function binaryplane_gm_normalize_colors($colors) {
     foreach ($colors as $color) {
         $id    = (string) ($color['_id'] ?? '');
         $label = $color['title'] ?? '';
-        $output[binaryplane_gm_item_key($output, $label, $id)] = [
+        $row   = [
             'id'    => $id,
             'label' => $label,
             'value' => $color['color'] ?? '',
         ];
+        foreach (binaryplane_gm_extra_fields('color') as $field => $extra) $row[$field] = $color[$extra['key']] ?? '';
+        $output[binaryplane_gm_item_key($output, $label, $id)] = $row;
     }
     return $output;
 }

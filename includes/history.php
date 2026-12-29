@@ -215,6 +215,9 @@ function binaryplane_gm_history_undo($id, $redo) {
 function binaryplane_gm_history_label($key) {
     if ($key === 'title') return 'Name';
     if ($key === 'color') return 'Color';
+    foreach (array_merge(binaryplane_gm_extra_fields('font'), binaryplane_gm_extra_fields('color')) as $extra) {
+        if ($extra['key'] === $key) return $extra['label'];
+    }
 
     $labels = [
         'size' => 'Size', 'weight' => 'Weight', 'line_height' => 'Line height', 'letter_spacing' => 'Letter spacing',

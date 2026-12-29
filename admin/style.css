@@ -457,7 +457,7 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
 .bnp-ui.bnp-wrap .bnp-globals tr.bnp-deleting .bnp-row-check::before { content: none; }
 
 /* Each screen is a band of warm grey with a line before it. The script gives --band in turn to the screens that
-   show, and --lit to the one that is pointed at in the Show menu. */
+   show, and --lit to the one that is pointed at in the Screens menu. */
 .bnp-ui.bnp-wrap .bnp-table.bnp-globals tbody [class*="bnp-td-"] { --cell: var(--band, var(--surface)); --tint: var(--lit, transparent); }
 .bnp-ui.bnp-wrap .bnp-table.bnp-globals thead [class*="bnp-th-"]:not(.bnp-th-flat, .bnp-th-weight) { background: var(--band, var(--track)); }
 .bnp-ui.bnp-wrap .bnp-table.bnp-globals th[colspan] { padding-bottom: 0; font-size: 12.5px; font-weight: 600; text-align: center; color: var(--ink); }
@@ -511,13 +511,20 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
 /* A weight of its own for tablet or mobile: an icon beside the weight. The value is its text, read by the script */
 .bnp-ui .bnp-globals .col-weight { position: relative; }
 .bnp-owns { position: absolute; top: calc(50% - 11px); left: calc(50% + 17px); display: inline-flex; }
+.bnp-owns.bnp-owns--beside { position: static; margin-left: 6px; vertical-align: middle; text-indent: 0; } /* values of add-ons, after the normal one */
+.bnp-owns--beside:not(:has(.bnp-own:not(.bnp-val-empty))) { display: none; }
+/* As much room before a centered value as its icons take after it, so that it stays under its heading */
+.bnp-globals td:has(> .bnp-select-trigger):has(.bnp-own:not(.bnp-val-empty)) { text-indent: 26px; }
+.bnp-globals td:has(> .bnp-select-trigger):has(.bnp-own:not(.bnp-val-empty) ~ .bnp-own:not(.bnp-val-empty)) { text-indent: 46px; }
+.bnp-globals td:has(> .bnp-select-trigger):has(.bnp-own:not(.bnp-val-empty) ~ .bnp-own:not(.bnp-val-empty) ~ .bnp-own:not(.bnp-val-empty)) { text-indent: 66px; }
+.bnp-globals td > .bnp-select-trigger { text-indent: 0; }
 .bnp-ui .bnp-own { flex: none; width: 20px; height: 22px; margin: 0; padding: 0; border-radius: 6px; color: var(--muted); font-size: 0; line-height: 0; cursor: pointer; transition: background .15s var(--ease), color .15s var(--ease); }
 .bnp-ui .bnp-own.bnp-val-empty { display: none; }
 .bnp-ui td.is-invalid .bnp-own { color: var(--error); }
 .bnp-ui .bnp-own:hover, .bnp-ui .bnp-own:focus-visible { background: var(--accent-soft); color: var(--accent-text); outline: none; }
 /* Room for two icons, or for all six, so that the number stays centered */
-.bnp-globals:has(.bnp-own:not(.bnp-val-empty)) .bnp-th-weight { min-width: 104px; }
-.bnp-globals:has(.bnp-own:not(.bnp-val-empty) ~ .bnp-own:not(.bnp-val-empty) ~ .bnp-own:not(.bnp-val-empty)) .bnp-th-weight { min-width: 264px; }
+.bnp-globals:has(.col-weight .bnp-own:not(.bnp-val-empty)) .bnp-th-weight { min-width: 104px; }
+.bnp-globals:has(.col-weight .bnp-own:not(.bnp-val-empty) ~ .bnp-own:not(.bnp-val-empty) ~ .bnp-own:not(.bnp-val-empty)) .bnp-th-weight { min-width: 264px; }
 
 .bnp-globals [contenteditable="true"]:hover { box-shadow: 0 0 0 1px var(--line-strong); }
 .bnp-globals [contenteditable="true"]:focus { background: var(--surface); box-shadow: 0 0 0 1.5px var(--accent), 0 0 0 5px var(--accent-muted); }
@@ -593,6 +600,12 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
 
 .bnp-ui .bnp-swatch-wrap:hover { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px var(--line-strong); }
 .bnp-swatch-color { display: block; width: 100%; height: 100%; box-sizing: border-box; border: 1px solid rgba(20, 20, 20, .14); border-radius: inherit; }
+
+/* Columns of add-ons. A fixed share, so that no column moves when values come and go */
+.bnp-globals--colors .col-extra { width: 34%; }
+/* An add-on's color that is not set: the normal one shows faintly */
+.bnp-globals.bnp-globals--colors [contenteditable="true"].bnp-val-empty[data-from]::after { max-width: 160px; }
+.bnp-color-cell:has([contenteditable].bnp-val-empty[data-from]) .bnp-swatch-color { opacity: .35; }
 
 /* ── Below the table ── */
 .bnp-table-footer { padding: 14px 24px; border-top: 1px solid var(--line); }
@@ -822,7 +835,7 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
 .bnp-fmp-preview:focus { background: var(--surface); box-shadow: 0 0 0 1px var(--line-strong); }
 .bnp-fmp-preview:empty::before { content: "Start typing…"; color: #a8a29e; pointer-events: none; }
 
-.bnp-fmp-right { display: flex; flex: none; flex-direction: column; gap: 18px; width: 400px; box-sizing: border-box; padding: 20px 24px 24px; border-left: 1px solid var(--line); overflow-y: auto; scrollbar-width: thin; }
+.bnp-fmp-right { display: flex; flex: none; flex-direction: column; gap: 18px; --label: 108px; width: 416px; box-sizing: border-box; padding: 20px 24px 24px; border-left: 1px solid var(--line); overflow-y: auto; scrollbar-width: thin; }
 .bnp-fmp-group { display: flex; flex-direction: column; gap: 7px; }
 .bnp-fmp-label { font-size: 13px; font-weight: 500; color: var(--ink); }
 
@@ -883,9 +896,9 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
 .bnp-fmp-bp-tabs.is-many .bnp-fmp-bp-tab:not(.is-active) .bnp-fmp-bp-name { display: none; } /* icons, and the name of the open one */
 
 /* Label, number, unit, slider. Values a slider cannot show get its room instead. */
-.bnp-fmp-row { display: grid; grid-template-columns: 92px 54px 88px 1fr; align-items: center; gap: 8px; margin-bottom: 8px; }
+.bnp-fmp-row { display: grid; grid-template-columns: var(--label) 54px 88px 1fr; align-items: center; gap: 8px; margin-bottom: 10px; }
 .bnp-fmp-row:last-child { margin-bottom: 0; }
-.bnp-fmp-row:has(.bnp-fmp-slider:disabled) { grid-template-columns: 92px 1fr 88px; }
+.bnp-fmp-row:has(.bnp-fmp-slider:disabled) { grid-template-columns: var(--label) 1fr 88px; }
 .bnp-fmp-row .bnp-fmp-slider:disabled { display: none; }
 
 /* Weight: the same slider as the others, with a dot for each weight the font has. The handle snaps from dot to dot
@@ -924,8 +937,7 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
 .bnp-weight-pop .bnp-ticker-tip { top: calc(100% + 10px); bottom: auto; }
 .bnp-ui.bnp-weight-pop .bnp-ticker-note { margin: 0 0 5px; font-size: 12px; text-align: center; }
 .bnp-fmp-row-label { font-size: 13px; color: var(--muted); white-space: nowrap; }
-.bnp-fmp-row-label[data-from] { line-height: 1.25; }
-.bnp-fmp-row-label[data-from]::after { content: attr(data-from); display: block; overflow: hidden; text-overflow: ellipsis; font-size: 11px; opacity: .8; animation: bnp-text-in .24s var(--glide); }
+.bnp-ui .bnp-from { width: 14px; height: 14px; margin-left: 6px; vertical-align: -2px; color: var(--muted); opacity: .75; cursor: help; animation: bnp-text-in .24s var(--glide); } /* the screen an empty field takes its value from */
 .bnp-ui .bnp-fmp-row .bnp-fmp-input { padding: 0 10px; }
 
 /* Values on the site now */

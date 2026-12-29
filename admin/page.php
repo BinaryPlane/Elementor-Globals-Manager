@@ -141,8 +141,8 @@ function binaryplane_gm_render_page() {
                             <p class="bnp-hint">Click a value to edit it, or Aa for a large preview and weights per screen. Right-click a row for more.</p>
                         </div>
                         <div class="bnp-dropdown-wrap bnp-show">
-                            <button class="bnp-btn bnp-btn--secondary bnp-dropdown-trigger" id="bnp-show-btn" type="button" aria-expanded="false" aria-controls="bnp-show-menu">Show <span class="bnp-chevron"></span></button>
-                            <div class="bnp-dropdown-menu bnp-show-menu" id="bnp-show-menu" role="group" aria-label="Columns to show">
+                            <button class="bnp-btn bnp-btn--secondary bnp-dropdown-trigger" id="bnp-show-btn" type="button" aria-expanded="false" aria-controls="bnp-show-menu">Screens <span class="bnp-chevron"></span></button>
+                            <div class="bnp-dropdown-menu bnp-show-menu" id="bnp-show-menu" role="group" aria-label="Screens to show in the table">
                                 <?php foreach ($screens as $screen): ?>
                                 <label class="bnp-so-check" title="<?php echo esc_attr($screen['size']); ?>"><input type="checkbox" id="bnp-so-<?php echo esc_attr($screen['cls']); ?>"<?php checked(!$screen['extra']); ?>> <span class="dashicons <?php echo esc_attr($screen['icon']); ?>"></span> <?php echo esc_html($screen['label']); ?></label>
                                 <?php endforeach; ?>
@@ -236,7 +236,7 @@ function binaryplane_gm_render_page() {
                                 <!-- Family -->
                                 <td><span contenteditable="true" spellcheck="false"
                                           data-type="font" data-id="<?php echo esc_attr($fid); ?>" data-field="family" data-bp=""
-                                    ><?php echo esc_html(($fam && $fam !== '—') ? $fam : '—'); ?></span></td>
+                                    ><?php echo esc_html(($fam && $fam !== '—') ? $fam : '—'); ?></span><?php binaryplane_gm_own_icons('font', 'family', $font); ?></td>
                                 <!-- Style / Transform / Decoration -->
                                 <?php
                                 $flat_options = [
@@ -252,7 +252,7 @@ function binaryplane_gm_render_page() {
                                     <?php $label = $flat_options[$flat][$v] ?? '—'; ?>
                                     <span class="bnp-select-trigger"
                                           data-type="font" data-id="<?php echo esc_attr($fid); ?>" data-field="<?php echo esc_attr($flat); ?>" data-bp=""
-                                          data-value="<?php echo esc_attr($v); ?>"><?php echo esc_html($label); ?></span>
+                                          data-value="<?php echo esc_attr($v); ?>"><?php echo esc_html($label); ?></span><?php binaryplane_gm_own_icons('font', $flat, $font); ?>
                                 </td>
                                 <?php endforeach; ?>
 
@@ -342,6 +342,9 @@ function binaryplane_gm_render_page() {
                                 <th class="col-name">Name</th>
                                 <th class="col-id">ID</th>
                                 <th>Hex / RGBA</th>
+                                <?php foreach (binaryplane_gm_extra_fields('color') as $extra): if (isset($extra['for'])) continue; ?>
+                                <th class="col-extra" title="<?php echo esc_attr($extra['hint'] ?? ''); ?>"><?php echo esc_html($extra['label']); ?></th>
+                                <?php endforeach; ?>
                             </tr>
                         </thead>
                         <tbody>
@@ -374,8 +377,23 @@ function binaryplane_gm_render_page() {
                                               class="bnp-hex<?php echo $hex ? '' : ' bnp-val-empty'; ?>"
                                               data-type="color" data-id="<?php echo esc_attr($cid); ?>" data-field="value" data-bp=""
                                         ><?php echo esc_html($hex ?: '—'); ?></span>
+                                        <?php binaryplane_gm_own_icons('color', 'value', $color); ?>
                                     </div>
                                 </td>
+                                <!-- Columns of add-ons -->
+                                <?php foreach (binaryplane_gm_extra_fields('color') as $field => $extra): if (isset($extra['for'])) continue; $hex = $color[$field]; ?>
+                                <td>
+                                    <div class="bnp-color-cell">
+                                        <button class="bnp-swatch-wrap" title="Pick color" type="button">
+                                            <span class="bnp-swatch-color" style="background:<?php echo esc_attr($hex); ?>;"></span>
+                                        </button>
+                                        <span contenteditable="true" spellcheck="false"
+                                              class="bnp-hex<?php echo $hex ? '' : ' bnp-val-empty'; ?>"
+                                              data-type="color" data-id="<?php echo esc_attr($cid); ?>" data-field="<?php echo esc_attr($field); ?>" data-bp=""
+                                        ><?php echo esc_html($hex ?: '—'); ?></span>
+                                    </div>
+                                </td>
+                                <?php endforeach; ?>
                             </tr>
                         <?php endforeach; ?>
                         </tbody>
@@ -559,4 +577,19 @@ function binaryplane_gm_render_page() {
     </div>
 
     <?php
+}
+
+/** Icons for the values that add-ons keep per screen, beside the normal value. Hidden while not set; the text is the value. */
+function binaryplane_gm_own_icons($type, $for, array $row) {
+    $icons = array_column(binaryplane_gm_screens(), 'icon', 'bp');
+    $html  = '';
+    foreach (binaryplane_gm_extra_fields($type) as $field => $extra) {
+        if (($extra['for'] ?? '') !== $for || !isset($icons[$extra['bp']])) continue;
+        $value = $row[$field] ?? '';
+        $html .= sprintf(
+            '<span role="button" tabindex="0" spellcheck="false" class="bnp-own dashicons %s" data-type="%s" data-id="%s" data-field="%s" data-bp="">%s</span>',
+            esc_attr($icons[$extra['bp']] . ($value === '' ? ' bnp-val-empty' : '')), esc_attr($type), esc_attr($row['id']), esc_attr($field), esc_html($value === '' ? '—' : $value)
+        );
+    }
+    if ($html) echo '<span class="bnp-owns bnp-owns--beside">' . $html . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above.
 }

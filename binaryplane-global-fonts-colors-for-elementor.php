@@ -91,6 +91,7 @@ add_action('admin_enqueue_scripts', function ($hook) {
         'nonce'   => wp_create_nonce('binaryplane_gm_save_globals'),
         'fonts'   => binaryplane_gm_get_all_fonts_grouped(),
         'screens' => binaryplane_gm_screens(),
+        'extras'  => ['font' => (object) binaryplane_gm_extra_fields('font'), 'color' => (object) binaryplane_gm_extra_fields('color')],
     ]);
 });
 

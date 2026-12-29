@@ -35,7 +35,7 @@ In Elementor, that meant clicking the pencil icon for each style and relying on 
 = What it does not do =
 
 * It edits global fonts and colors only. Elementor 4 variables and global classes are left untouched.
-* It does not switch on Elementor's extra breakpoints (widescreen, laptop, tablet and mobile landscape). Those you use in Elementor can be shown in the table with the Show menu. Values for the others are kept, exported and imported.
+* It does not switch on Elementor's extra breakpoints (widescreen, laptop, tablet and mobile landscape). Those you use in Elementor can be shown in the table with the Screens menu. Values for the others are kept, exported and imported.
 
 A Pro add-on is in the works.
 
@@ -55,7 +55,7 @@ Yes. Open **History** and press Undo next to the import. The last 200 saved chan
 
 = How does a different weight for tablet or mobile work? =
 
-Elementor has one weight for all screens. The plugin stores the others next to it and adds them to the CSS that Elementor makes, so everything that uses the global font follows. Click Aa in a row to set them, or turn on "Weight per screen" in the Show menu to edit them in the table. Leave a weight empty to use the one of the bigger screen. If you deactivate the plugin, all screens go back to the one weight.
+Elementor has one weight for all screens. The plugin stores the others next to it and adds them to the CSS that Elementor makes, so everything that uses the global font follows. Click Aa in a row to set them, or turn on "Weight per screen" in the Screens menu to edit them in the table. Leave a weight empty to use the one of the bigger screen. If you deactivate the plugin, all screens go back to the one weight.
 
 = What happens to values that are not in my file? =
 
@@ -100,7 +100,7 @@ The plugin's own screen uses the DM Sans typeface by The DM Sans Project Authors
 * New History panel: see what was changed, when and by whom, and undo or redo it, also after saving.
 * Ctrl+Z and Ctrl+Y work in the table. A value that is back to what is saved is no longer marked as changed.
 * Font and color names stay in view while you scroll sideways.
-* A Show menu above the table picks which screens you see.
+* A Screens menu above the table picks which screens you see.
 * One Export button for fonts, colors or both, as JSON or CSV.
 * Dropdowns and font search work with the arrow keys, Enter and Escape.
 * Questions and errors appear in the page instead of in browser pop-ups.

@@ -13,6 +13,7 @@ function binaryplane_gm_csv_font_columns(array $extra_breakpoints) {
         'Transform'  => ['', 'transform'],
         'Decoration' => ['', 'decoration'],
     ];
+    foreach (binaryplane_gm_extra_fields('font') as $field => $extra) $columns[$extra['label']] = ['', $field];
     $fields = [
         'Size'     => 'size',
         'Weight'   => 'weight',
@@ -106,9 +107,12 @@ add_action('admin_init', function () {
     if ($scope !== 'fonts') {
         if ($scope === 'all') $row(['']); // blank separator row
         $row(['bnp_type:colors']);
-        $row(['Name', 'ID', 'Hex Value']);
+        $extras = binaryplane_gm_extra_fields('color');
+        $row(array_merge(['Name', 'ID', 'Hex Value'], array_column($extras, 'label')));
         foreach ($colors as $color) {
-            $row([$color['label'], $color['id'], $color['value']]);
+            $cells = [$color['label'], $color['id'], $color['value']];
+            foreach (array_keys($extras) as $field) $cells[] = $color[$field];
+            $row($cells);
         }
     }
 
