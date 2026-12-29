@@ -22,6 +22,7 @@ define('BINARYPLANE_GM_URL', plugin_dir_url(__FILE__));
 
 require_once BINARYPLANE_GM_DIR . 'includes/helpers.php';
 require_once BINARYPLANE_GM_DIR . 'includes/normalization.php';
+require_once BINARYPLANE_GM_DIR . 'includes/frontend.php';
 require_once BINARYPLANE_GM_DIR . 'includes/history.php';
 require_once BINARYPLANE_GM_DIR . 'includes/export.php';
 require_once BINARYPLANE_GM_DIR . 'includes/ajax.php';
@@ -75,6 +76,8 @@ add_action('admin_enqueue_scripts', function ($hook) {
     // Without Elementor or a kit the page only shows an explanation.
     if (!binaryplane_gm_get_kit_id()) return;
 
+    wp_add_inline_style('binaryplane-gm-style', binaryplane_gm_uploaded_font_css());
+
     wp_enqueue_script(
         'binaryplane-gm-script',
         BINARYPLANE_GM_URL . 'admin/script.js',
@@ -87,8 +90,23 @@ add_action('admin_enqueue_scripts', function ($hook) {
         'ajaxUrl' => admin_url('admin-ajax.php'),
         'nonce'   => wp_create_nonce('binaryplane_gm_save_globals'),
         'fonts'   => binaryplane_gm_get_all_fonts_grouped(),
+        'screens' => binaryplane_gm_screens(),
     ]);
 });
+
+/**
+ * The @font-face rules of the fonts uploaded in Elementor Pro, as Pro stored them. They let the
+ * previews use the real font, and tell the script which weights it has.
+ */
+function binaryplane_gm_uploaded_font_css() {
+    if (!post_type_exists('elementor_font')) return '';
+    $css = '';
+    foreach (get_posts(['post_type' => 'elementor_font', 'posts_per_page' => -1, 'post_status' => 'publish']) as $p) {
+        $face = get_post_meta($p->ID, 'elementor_font_face', true);
+        if (is_string($face)) $css .= wp_strip_all_tags($face) . "\n";
+    }
+    return $css;
+}
 
 /**
  * Build a grouped font list for the family picker, from Elementor's own registry:

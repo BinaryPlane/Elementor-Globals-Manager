@@ -8,6 +8,28 @@ const BINARYPLANE_GM_COLOR_GROUPS = ['system_colors', 'custom_colors'];
 /** Elementor's optional breakpoints. Not shown in the table, but exported and imported. */
 const BINARYPLANE_GM_EXTRA_BREAKPOINTS = ['widescreen', 'laptop', 'tablet_extra', 'mobile_extra'];
 
+/** The screens this site uses, biggest first: desktop, tablet, mobile and the optional ones switched on in Elementor. */
+function binaryplane_gm_screens() {
+    $all = [ // short name for CSS classes, label, icon
+        'widescreen'   => ['wide', 'Widescreen', 'slides'],
+        'desktop'      => ['desk', 'Desktop', 'desktop'],
+        'laptop'       => ['lap', 'Laptop', 'laptop'],
+        'tablet_extra' => ['tabx', 'Tablet landscape', 'tablet bnp-turned'],
+        'tablet'       => ['tab', 'Tablet', 'tablet'],
+        'mobile_extra' => ['mobx', 'Mobile landscape', 'smartphone bnp-turned'],
+        'mobile'       => ['mob', 'Mobile', 'smartphone'],
+    ];
+    $active  = \Elementor\Plugin::$instance->breakpoints->get_active_breakpoints();
+    $screens = [];
+    foreach ($all as $bp => list($cls, $label, $icon)) {
+        $extra = in_array($bp, BINARYPLANE_GM_EXTRA_BREAKPOINTS, true);
+        if ($extra && !isset($active[$bp])) continue;
+        $size = isset($active[$bp]) ? ($bp === 'widescreen' ? 'From ' : 'Up to ') . $active[$bp]->get_value() . 'px' : '';
+        $screens[] = ['bp' => $bp, 'cls' => $cls, 'label' => $label, 'icon' => 'dashicons-' . $icon, 'size' => $size, 'extra' => $extra];
+    }
+    return $screens;
+}
+
 function binaryplane_gm_elementor_ready() {
     return class_exists('\Elementor\Plugin') && !empty(\Elementor\Plugin::$instance->documents);
 }
@@ -114,7 +136,7 @@ function binaryplane_gm_get_elementor_key($field, $bp) {
     $base = $map[$field] ?? '';
     if (!$base) return '';
 
-    // These fields have no breakpoint variants in Elementor
+    // These fields have no breakpoint variants. Neither has weight in Elementor itself: see frontend.php
     if (in_array($field, ['family', 'style', 'transform', 'decoration'], true)) return $base;
     if ($bp === '' || $bp === 'desktop') return $base;
     if (!in_array($bp, array_merge(['tablet', 'mobile'], BINARYPLANE_GM_EXTRA_BREAKPOINTS), true)) return '';

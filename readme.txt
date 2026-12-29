@@ -14,8 +14,10 @@ See all your Elementor global fonts and colors in one table. Compare them with y
 
 Elementor keeps global fonts and colors in Site Settings, where you open them one at a time. This plugin puts them all in one table in the WordPress admin, so you can compare every typography value with your Figma file and change it on the spot.
 
-* See every global font with its desktop, tablet and mobile values side by side.
+* See every global font with its desktop, tablet and mobile values side by side. Values that come from a bigger screen are shown in grey.
 * Click a value to edit it: family, weight, style, size, line height, letter spacing and word spacing.
+* Set a different font weight per screen, which Elementor itself has no setting for.
+* Pick a weight on a slider that stops only at the weights the font really has.
 * Use any CSS unit, negative spacing, or functions such as `clamp()`.
 * Edit global colors with a picker that supports hex, RGBA and transparency.
 * Try a font on your own text before you apply it.
@@ -33,7 +35,7 @@ In Elementor, that meant clicking the pencil icon for each style and relying on 
 = What it does not do =
 
 * It edits global fonts and colors only. Elementor 4 variables and global classes are left untouched.
-* Values for Elementor's extra breakpoints (widescreen, laptop, tablet extra, mobile extra) are kept, exported and imported, but are not shown in the table.
+* It does not switch on Elementor's extra breakpoints (widescreen, laptop, tablet and mobile landscape). Those you use in Elementor can be shown in the table with the Show menu. Values for the others are kept, exported and imported.
 
 A Pro add-on is in the works.
 
@@ -49,7 +51,11 @@ This plugin is made by BinaryPlane. It is not affiliated with or endorsed by Ele
 
 = Can I undo an import? =
 
-Yes. Open **History** and press Undo next to the import. The last 200 saved changes are kept there: edits, imports, and styles you added, copied or deleted. Before a big import it is still wise to use **Export all** and keep the file.
+Yes. Open **History** and press Undo next to the import. The last 200 saved changes are kept there: edits, imports, and styles you added, copied or deleted. Before a big import it is still wise to export everything and keep the file.
+
+= How does a different weight for tablet or mobile work? =
+
+Elementor has one weight for all screens. The plugin stores the others next to it and adds them to the CSS that Elementor makes, so everything that uses the global font follows. Click Aa in a row to set them, or turn on "Weight per screen" in the Show menu to edit them in the table. Leave a weight empty to use the one of the bigger screen. If you deactivate the plugin, all screens go back to the one weight.
 
 = What happens to values that are not in my file? =
 
@@ -88,10 +94,15 @@ The plugin's own screen uses the DM Sans typeface by The DM Sans Project Authors
 
 = 3.2.0 =
 * New design.
+* New: a font weight of its own per screen, and a slider with the weights each font really has.
+* Empty values show what comes from the bigger screen, in the table and in the font window.
+* Elementor's extra breakpoints can be shown, if they are switched on in Elementor.
 * New History panel: see what was changed, when and by whom, and undo or redo it, also after saving.
 * Ctrl+Z and Ctrl+Y work in the table. A value that is back to what is saved is no longer marked as changed.
 * Font and color names stay in view while you scroll sideways.
-* Desktop, tablet and mobile columns can be switched on and off above the table.
+* A Show menu above the table picks which screens you see.
+* One Export button for fonts, colors or both, as JSON or CSV.
+* Dropdowns and font search work with the arrow keys, Enter and Escape.
 * Questions and errors appear in the page instead of in browser pop-ups.
 * Colors with transparency show it in the table.
 

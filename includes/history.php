@@ -224,7 +224,7 @@ function binaryplane_gm_history_label($key) {
         foreach (array_merge(['desktop', 'tablet', 'mobile'], BINARYPLANE_GM_EXTRA_BREAKPOINTS) as $bp) {
             if (binaryplane_gm_get_elementor_key($field, $bp) !== $key) continue;
             $responsive = binaryplane_gm_get_elementor_key($field, 'tablet') !== binaryplane_gm_get_elementor_key($field, 'desktop');
-            return $label . ($responsive && $field !== 'weight' ? ', ' . str_replace('_', ' ', $bp) : '');
+            return $label . ($responsive ? ', ' . str_replace('_extra', ' landscape', $bp) : '');
         }
     }
     return '';

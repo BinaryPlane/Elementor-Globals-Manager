@@ -6,6 +6,7 @@
     var bnpData = window.bnpData = window.binaryplaneGlobals;
     var ajaxUrl = bnpData.ajaxUrl;
     var nonce   = bnpData.nonce;
+    var screens = bnpData.screens; // biggest first: { bp, cls, label, icon, size, extra }
 
     var dirty      = {};
     var saveBar    = document.getElementById('bnp-save-bar');
@@ -250,18 +251,49 @@
     ────────────────────────────────────────────────── */
 
     var loadedFonts = {};
+    var gotWeights  = {}; // Google fonts whose weights have arrived
+    var allWeights  = [100, 200, 300, 400, 500, 600, 700, 800, 900];
 
-    function loadGoogleFont(family) {
-        if (!family || family === '—' || loadedFonts[family]) return;
+    // short: only what a list of fonts needs. Google leaves out weights that a font does not have.
+    function loadGoogleFont(family, short) {
+        if (!family || family === '—' || loadedFonts[family] === 'all' || (short && loadedFonts[family])) return;
         // Only hit Google Fonts API for known Google Fonts — skip system/custom
         if (!googleFontSet[family]) return;
-        loadedFonts[family] = true;
+        loadedFonts[family] = short ? 'short' : 'all';
 
         var link = document.createElement('link');
         link.rel  = 'stylesheet';
-        link.href = 'https://fonts.googleapis.com/css2?family='
-            + encodeURIComponent(family) + ':wght@400;700&display=swap';
+        link.href = 'https://fonts.googleapis.com/css?family='
+            + encodeURIComponent(family) + ':' + (short ? '400,700' : allWeights.join()) + '&display=swap';
+        if (!short) link.onload = function () { gotWeights[family] = true; drawTicker(); };
         document.head.appendChild(link);
+    }
+
+    // The weights a font really has, or all nine where that cannot be known (fonts of the visitor's own computer)
+    function weightsOf(family) {
+        var has = {};
+        if (!googleFontSet[family] || gotWeights[family]) document.fonts.forEach(function (face) {
+            if (face.family.replace(/^["']|["']$/g, '') !== family) return;
+            var range = face.weight.replace('normal', '400').replace('bold', '700').split(' ').map(Number);
+            allWeights.forEach(function (w) { if (w >= range[0] && w <= (range[1] || range[0])) has[w] = true; });
+        });
+        var list = Object.keys(has).map(Number);
+        return list.length ? list : allWeights;
+    }
+
+    // What was typed, moved to the closest weight the font has
+    function realWeight(text, family) {
+        var n = parseFloat(text);
+        if (isNaN(n)) return text;
+        return String(weightsOf(family).reduce(function (best, w) { return Math.abs(w - n) < Math.abs(best - n) ? w : best; }));
+    }
+
+    // The weight a browser takes when the wanted one is missing
+    function nearestWeight(want, list) {
+        var below = list.filter(function (w) { return w <= want; }).reverse();
+        var above = list.filter(function (w) { return w >= want; });
+        var mid   = want >= 400 && want <= 500 ? above.filter(function (w) { return w <= 500; }) : [];
+        return mid.concat(want > 500 ? above.concat(below) : below.concat(above))[0];
     }
 
     // Quote a family name so names with digits or spaces work in CSS
@@ -278,7 +310,7 @@
         var styleTrig = row.querySelector('[data-field="style"]');
         var transTrig = row.querySelector('[data-field="transform"]');
         var decorTrig = row.querySelector('[data-field="decoration"]');
-        var weightEl  = row.querySelector('[data-field="weight"][data-bp=""]');
+        var weightEl  = row.querySelector('[data-field="weight"][data-bp="desktop"]');
 
         var fontFamily  = (fam && fam !== '—') ? fam : 'inherit';
         var fontStyle   = styleTrig  ? (styleTrig.dataset.value  || '') : '';
@@ -331,10 +363,29 @@
     function initRow(row) {
         row.querySelectorAll('[data-field]').forEach(function (el) {
             stored[cellKey(el)] = last[cellKey(el)] = cellValue(el);
+            if (el.classList.contains('bnp-own')) nameOwn(el);
         });
         var family = row.querySelector('[data-field="family"]');
         if (family) { family.setAttribute('contenteditable', 'false'); family.style.cursor = 'pointer'; }
         updatePreviewCell(row);
+        placeWeights(row);
+        ['size', 'weight', 'line_height', 'letter_spacing', 'word_spacing'].forEach(function (f) { trickle(row, f); });
+    }
+
+    // An empty cell shows in grey the value its screen takes from the next bigger one, down from desktop.
+    // Widescreen, the only one above desktop, takes it from desktop.
+    function trickle(row, field) {
+        var cell = function (bp) { return row.querySelector('[data-field="' + field + '"][data-bp="' + bp + '"]'); };
+        if (!cell('desktop')) return;
+        var from = cellValue(cell('desktop')), source = 'Desktop';
+        screens.forEach(function (s) {
+            if (s.bp === 'desktop') return;
+            var el = cell(s.bp);
+            var own = cellValue(el);
+            if (from) el.dataset.from = from; else delete el.dataset.from;
+            if (!el.classList.contains('bnp-own')) el.title = from && !own ? 'Not set here. ' + from + ' comes from ' + source + '.' : '';
+            if (own && s.bp !== 'widescreen') { from = own; source = s.label; }
+        });
     }
 
     // Call after a cell was changed
@@ -347,9 +398,13 @@
     function settleCell(el) {
         var key  = cellKey(el);
         var cell = el.closest('td');
+        if (el.classList.contains('bnp-own')) nameOwn(el);
+        if (el.dataset.field === 'weight') paintCellTicker();
+        if (el.dataset.type === 'font' && el.dataset.bp) trickle(el.closest('tr'), el.dataset.field);
         if (cellValue(el) === stored[key]) {
             delete dirty[key];
-            if (cell) cell.classList.remove('is-dirty', 'is-invalid');
+            // The weight cell holds three values
+            if (cell && !Array.from(cell.querySelectorAll('[data-field]')).some(function (c) { return dirty[cellKey(c)]; })) cell.classList.remove('is-dirty', 'is-invalid');
             syncSaveBar();
             return;
         }
@@ -362,6 +417,12 @@
         };
         if (cell) { cell.classList.add('is-dirty'); cell.classList.remove('is-invalid'); }
         showSaveBar();
+    }
+
+    // What the small screen icon beside a weight stands for
+    function nameOwn(el) {
+        el.title = screens.filter(function (s) { return s.bp === el.dataset.bp; })[0].label + ' weight ' + el.textContent;
+        el.setAttribute('aria-label', el.title);
     }
 
     function noteStep(el) {
@@ -486,8 +547,18 @@
             el.classList.add('bnp-val-empty');
         } else {
             el.classList.remove('bnp-val-empty');
+            if (el.dataset.field === 'weight' && typing) { // only after a change made here
+                var row = el.closest('tr');
+                var fit = realWeight(text, row.querySelector('[data-field="family"]').textContent.trim());
+                if (fit !== text) { putValue(el, fit); updatePreviewCell(row); }
+            }
         }
         endTyping();
+    });
+
+    // Weights are whole numbers: nothing but digits can be typed or pasted
+    document.addEventListener('beforeinput', function (e) {
+        if (e.target.dataset && e.target.dataset.field === 'weight' && /\D/.test(e.data || '')) e.preventDefault();
     });
 
     document.addEventListener('input', function (e) {
@@ -516,6 +587,7 @@
     function closeSimpleDropdown() {
         if (!activeSimpleDrop) return;
         activeSimpleDrop.el.remove();
+        document.removeEventListener('keydown', activeSimpleDrop.onKey, true);
         activeSimpleDrop.trigger.classList.remove('is-open');
         activeSimpleDrop = null;
     }
@@ -542,15 +614,39 @@
             item.textContent = o[1];
             item.addEventListener('mousedown', function (e) {
                 e.preventDefault();
-                trigger.textContent  = o[1];
-                trigger.dataset.value = o[0];
-                markDirty(trigger);
-                closeSimpleDropdown();
-                var row = trigger.closest('tr');
-                if (row) updatePreviewCell(row);
+                pick(o);
             });
             drop.appendChild(item);
         });
+
+        function pick(o) {
+            trigger.textContent  = o[1];
+            trigger.dataset.value = o[0];
+            markDirty(trigger);
+            closeSimpleDropdown();
+            var row = trigger.closest('tr');
+            if (row) updatePreviewCell(row);
+        }
+
+        // Arrow keys move the mark, Enter takes it, Escape closes
+        var mark = Math.max(0, opts.findIndex(function (o) { return o[0] === cur; }));
+        function onKey(e) {
+            var step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+            if (e.key === 'Tab') closeSimpleDropdown();
+            if (!step && e.key !== 'Enter' && e.key !== 'Escape') return;
+            e.preventDefault();
+            e.stopPropagation();
+            if (e.key === 'Escape') closeSimpleDropdown();
+            else if (e.key === 'Enter') pick(opts[mark]);
+            else showMark((mark + step + opts.length) % opts.length);
+        }
+        function showMark(i) {
+            drop.children[mark].classList.remove('is-marked');
+            mark = i;
+            drop.children[mark].classList.add('is-marked');
+        }
+        showMark(mark);
+        document.addEventListener('keydown', onKey, true);
 
         document.body.appendChild(drop);
         var rect  = trigger.getBoundingClientRect();
@@ -561,7 +657,7 @@
             : (rect.bottom + window.scrollY + 4) + 'px';
 
         trigger.classList.add('is-open');
-        activeSimpleDrop = { el: drop, trigger: trigger };
+        activeSimpleDrop = { el: drop, trigger: trigger, onKey: onKey };
     }
 
     document.addEventListener('click', function (e) {
@@ -674,21 +770,33 @@
     });
 
     /* ──────────────────────────────────────────────────
-       EXPORT-ALL DROPDOWN
+       EXPORT MENU
     ────────────────────────────────────────────────── */
 
-    document.querySelectorAll('.bnp-dropdown-trigger').forEach(function (btn) {
-        btn.addEventListener('click', function (e) {
-            e.stopPropagation();
-            btn.closest('.bnp-dropdown-wrap').classList.toggle('is-open');
+    // A button that opens the menu beside it. Escape, a click elsewhere or on closeOn closes it.
+    function dropdownMenu(btn, closeOn, onOpen) {
+        if (!btn) return;
+        var wrap = btn.closest('.bnp-dropdown-wrap');
+        var open = function (yes) {
+            wrap.classList.toggle('is-open', yes);
+            btn.setAttribute('aria-expanded', yes);
+            if (yes && onOpen) onOpen(wrap);
+        };
+        btn.addEventListener('click', function () { open(!wrap.classList.contains('is-open')); });
+        document.addEventListener('click', function (e) {
+            if (!wrap.contains(e.target) || (closeOn && e.target.closest(closeOn))) open(false);
         });
-    });
+        document.addEventListener('keydown', function (e) {
+            if (e.key !== 'Escape' || !wrap.classList.contains('is-open')) return;
+            open(false);
+            btn.focus();
+        });
+    }
 
-    document.addEventListener('click', function () {
-        document.querySelectorAll('.bnp-dropdown-wrap.is-open').forEach(function (w) {
-            w.classList.remove('is-open');
-        });
+    dropdownMenu(document.getElementById('bnp-export-btn'), '.bnp-export-menu a', function (wrap) {
+        wrap.querySelector('.bnp-export-unsaved').hidden = !Object.keys(dirty).length; // the file is made from what is saved
     });
+    dropdownMenu(document.getElementById('bnp-show-btn'));
 
     /* ──────────────────────────────────────────────────
        IMPORT
@@ -849,15 +957,68 @@
 
     // Fills a scrolling box with the font names that match a search. There can be 1500 of them, so only the
     // rows in sight exist, and only their fonts are loaded. An empty search opens at the current font.
-    function fontList(box, current, makeRow) {
+    // The arrow keys move through the names while typing goes on in the input; Enter takes the marked one.
+    function fontList(box, input, current, makeRow, pick) {
         var ROW = 38, HEAD = 34; // heights in px
-        var rows = [], loading;
+        var rows = [], mark = -1, loading, searching;
 
         box.addEventListener('scroll', draw);
+        box.addEventListener('mousedown', function (e) {
+            e.preventDefault(); // the input keeps the focus
+            var row = rows.filter(function (r) { return r.el && r.el.contains(e.target); })[0];
+            if (row) pick(row.font);
+        });
 
-        return function show(query) {
+        box.id = box.id || 'bnp-font-list';
+        box.setAttribute('role', 'listbox');
+        input.setAttribute('role', 'combobox');
+        input.setAttribute('aria-expanded', 'true');
+        input.setAttribute('aria-controls', box.id);
+        input.setAttribute('aria-autocomplete', 'list');
+
+        input.addEventListener('input', function () {
+            clearTimeout(searching);
+            searching = setTimeout(search, 100);
+        });
+        input.addEventListener('keydown', function (e) {
+            var step = { ArrowDown: 1, ArrowUp: -1, PageDown: 7, PageUp: -7 }[e.key];
+            if ((!step && e.key !== 'Enter') || !box.offsetParent || e.isComposing) return;
+            e.preventDefault();
+            if (searching) search(); // Enter right after typing: look first
+            if (e.key === 'Enter') {
+                if (rows[mark]) pick(rows[mark].font);
+                return;
+            }
+            if (!rows.length) return;
+            // One step past the end starts over at the other end
+            var to = Math.abs(step) === 1 ? (mark + step + rows.length) % rows.length : Math.max(0, Math.min(rows.length - 1, mark + step));
+            if (mark < 0) to = 0;
+            moveTo(to);
+        });
+
+        function search() {
+            clearTimeout(searching);
+            searching = 0;
+            show(input.value.trim());
+        }
+
+        function moveTo(i) {
+            mark = i;
+            var top = rows[i].top, first = rows[i].at === HEAD; // the first of a group brings its group name along
+            if (top - HEAD < box.scrollTop) box.scrollTop = first ? top - HEAD : top - HEAD - 6;
+            else if (top + ROW + 12 > box.scrollTop + box.clientHeight) box.scrollTop = top + ROW + 12 - box.clientHeight;
+            draw();
+        }
+
+        return show;
+
+        function show(query) {
             var q = query.toLowerCase(), top = 0;
+            clearTimeout(searching);
+            searching = 0;
             rows = [];
+            mark = -1;
+            input.removeAttribute('aria-activedescendant');
             box.textContent = '';
             dropdownGroups.forEach(function (g) {
                 var names = q ? g.fonts.filter(function (f) { return f.toLowerCase().indexOf(q) !== -1; }) : g.fonts;
@@ -871,26 +1032,36 @@
             });
             if (!rows.length) { box.appendChild(make('div', 'bnp-fd-empty', 'No fonts match \u201c' + query + '\u201d')); return; }
 
-            var at = !q && rows.filter(function (row) { return row.font === current(); })[0];
-            box.scrollTop = at ? at.top - (box.clientHeight - ROW) / 2 : 0;
+            // A search marks its best match: the exact name, else one that starts like it, else the first
+            var fits = function (test) { return rows.findIndex(function (row) { return test(row.font.toLowerCase()); }); };
+            mark = q ? fits(function (f) { return f === q; }) : rows.findIndex(function (row) { return row.font === current(); });
+            if (q && mark < 0) mark = Math.max(0, fits(function (f) { return f.indexOf(q) === 0; }));
+            box.scrollTop = mark < 0 ? 0 : q ? Math.max(0, rows[mark].top + ROW + 12 - box.clientHeight) : rows[mark].top - (box.clientHeight - ROW) / 2;
             draw();
-        };
+        }
 
         function draw() {
             var from = box.scrollTop - ROW * 5, to = box.scrollTop + box.clientHeight + ROW * 5;
-            rows.forEach(function (row) {
+            rows.forEach(function (row, i) {
                 var near = row.top > from && row.top < to;
-                if (near === !!row.el) return;
-                if (!near) { row.el.remove(); row.el = null; return; }
-                row.el = makeRow(row.font);
-                row.el.style.top = row.at + 'px';
-                if (row.font === current()) row.el.classList.add('is-active');
-                row.group.appendChild(row.el);
+                if (!near && row.el) { row.el.remove(); row.el = null; }
+                if (!near) return;
+                if (!row.el) {
+                    row.el = makeRow(row.font);
+                    row.el.id = box.id + '-' + i;
+                    row.el.setAttribute('role', 'option');
+                    row.el.style.top = row.at + 'px';
+                    if (row.font === current()) row.el.classList.add('is-active');
+                    row.group.appendChild(row.el);
+                }
+                row.el.classList.toggle('is-marked', i === mark);
+                row.el.setAttribute('aria-selected', i === mark);
+                if (i === mark) input.setAttribute('aria-activedescendant', row.el.id);
             });
             // Not for fonts that only fly past
             clearTimeout(loading);
             loading = setTimeout(function () {
-                rows.forEach(function (row) { if (row.el) loadGoogleFont(row.font); });
+                rows.forEach(function (row) { if (row.el) loadGoogleFont(row.font, true); });
             }, 90);
         }
     }
@@ -908,24 +1079,22 @@
 
         var searchInput   = drop.querySelector('.bnp-fd-search');
         var list          = drop.querySelector('.bnp-fd-list');
-        var searchDebounce = null;
-        var fonts = fontList(list, function () { return current; }, function (name) {
+        var fonts = fontList(list, searchInput, function () { return current; }, function (name) {
             var item = make('div', 'bnp-fd-item');
             var prev = make('span', 'bnp-fd-preview', 'Aa');
             prev.style.fontFamily = cssFontName(name);
             item.appendChild(prev);
             item.appendChild(make('span', 'bnp-fd-name', name));
-            item.addEventListener('mousedown', function (e) {
-                e.preventDefault();
-                applyFont(familySpan, name);
-                closeFontDropdown();
-            });
             return item;
+        }, function (name) {
+            applyFont(familySpan, name);
+            closeFontDropdown();
         });
 
-        searchInput.addEventListener('input', function () {
-            clearTimeout(searchDebounce);
-            searchDebounce = setTimeout(function () { fonts(searchInput.value.trim()); }, 100);
+        searchInput.addEventListener('keydown', function (e) {
+            if (e.key !== 'Escape' && e.key !== 'Tab') return;
+            e.stopPropagation();
+            closeFontDropdown();
         });
 
         document.body.appendChild(drop);
@@ -1097,9 +1266,18 @@
         }
     }
 
+    // The export menu shows the same numbers as the tabs
+    function syncExportCounts() {
+        ['fonts', 'colors'].forEach(function (what, i) {
+            document.querySelector('.bnp-export-menu [data-count="' + what + '"]').textContent = document.querySelectorAll('.bnp-tab .bnp-badge')[i].textContent;
+        });
+    }
+
     function syncCount() {
         var badge = document.querySelector('.bnp-tab[aria-current] .bnp-badge, .bnp-tab.is-active .bnp-badge');
-        if (badge) badge.textContent = document.querySelectorAll('.bnp-globals tbody tr').length;
+        if (!badge) return;
+        badge.textContent = document.querySelectorAll('.bnp-globals tbody tr').length;
+        syncExportCounts();
     }
 
     // Deleted rows blur away to the right, cell after cell, then the rows below glide up into their place
@@ -1160,8 +1338,7 @@
 
     function buildFontRow(id, d) {
         d = d || {};
-        var bpMap   = [{bp:'desktop',cls:'desk'},{bp:'tablet',cls:'tab'},{bp:'mobile',cls:'mob'}];
-        var rFields = ['size','line_height','letter_spacing','word_spacing'];
+        var rFields = ['size', 'line_height', 'letter_spacing', 'word_spacing'];
         var eH = escH(id);
         var ce = 'contenteditable="true" spellcheck="false"';
         var da = 'data-type="font" data-id="' + eH + '"';
@@ -1192,13 +1369,18 @@
             var entry = buildFlatOpts[f].find(function (o) { return o[0] === cur; }) || ['', '\u2014'];
             html += '<td><span class="bnp-select-trigger" ' + da + ' data-field="' + f + '" data-bp="" data-value="' + escH(cur) + '">' + escH(entry[1]) + '</span></td>';
         });
-        // Flat weight (not per-breakpoint)
-        html += '<td><span ' + ce + ' ' + da + ' data-field="weight" data-bp=""' + ec(weight) + '>' + escH(fv(weight)) + '</span></td>';
-        bpMap.forEach(function (b) {
+        html += '<td class="col-weight"><span ' + ce + ' ' + da + ' data-field="weight" data-bp="desktop"' + ec(weight) + '>' + escH(fv(weight)) + '</span><span class="bnp-owns">';
+        screens.forEach(function (s) {
+            if (s.bp === 'desktop') return;
+            var v = fv((d[s.bp] || {}).weight);
+            html += '<span role="button" tabindex="0" spellcheck="false" class="bnp-own dashicons ' + s.icon + (v === '—' ? ' bnp-val-empty' : '') + '" ' + da + ' data-field="weight" data-bp="' + s.bp + '">' + escH(v) + '</span>';
+        });
+        html += '</span></td>';
+        screens.forEach(function (b) {
             var bpData = d[b.bp] || {};
             rFields.forEach(function (f) {
                 var v = fv(bpData[f]);
-                html += '<td class="bnp-td-' + b.cls + '"><span ' + ce + ' ' + da + ' data-field="' + f + '" data-bp="' + b.bp + '"' + ec(bpData[f]) + '>' + escH(v) + '</span></td>';
+                html += '<td class="bnp-td-' + b.cls + (f === 'size' ? ' bnp-first' : f === 'word_spacing' ? ' bnp-last' : '') + '"><span ' + ce + ' ' + da + ' data-field="' + f + '" data-bp="' + b.bp + '"' + ec(bpData[f]) + '>' + escH(v) + '</span></td>';
             });
         });
         html += '</tr>';
@@ -1527,6 +1709,7 @@
 
             var counts = page.querySelectorAll('.bnp-tab .bnp-badge');
             document.querySelectorAll('.bnp-tab .bnp-badge').forEach(function (b, i) { if (counts[i]) b.textContent = counts[i].textContent; });
+            syncExportCounts();
             if (!old) return;
 
             var was   = stored;
@@ -1620,13 +1803,13 @@
             };
             data.family = f('family'); data.style = f('style');
             data.transform = f('transform'); data.decoration = f('decoration');
-            ['desktop','tablet','mobile'].forEach(function (bp) {
+            screens.forEach(function (s) {
+                var bp = s.bp;
                 data[bp] = {};
-                ['size','line_height','letter_spacing','word_spacing'].forEach(function (k) {
+                ['size', 'weight', 'line_height', 'letter_spacing', 'word_spacing'].forEach(function (k) {
                     data[bp][k] = f(k, bp);
                 });
             });
-            data.desktop.weight = f('weight');
         } else {
             var hexEl = row.querySelector('[data-field="value"]');
             data.value = hexEl ? hexEl.textContent.trim() : '';
@@ -1680,7 +1863,14 @@
 
         var builtin = checkEl.disabled; // Elementor's own styles cannot be deleted
 
+        var opens = row.querySelector('.bnp-preview, .bnp-swatch-wrap');
+
         var items = [
+            opens && {
+                icon: 'dashicons-edit',
+                label: 'Open',
+                action: function () { setTimeout(function () { opens.click(); }); } // after this click, which would close the color picker
+            },
             {
                 icon: 'dashicons-admin-page',
                 label: 'Duplicate',
@@ -1769,7 +1959,10 @@
     ────────────────────────────────────────────────── */
 
     var SO_KEY  = 'bnp_screen_opts';
-    var soState = { desk: true, tab: true, mob: true };
+    var soState = { weight: false };
+    var soKeys  = ['weight'];
+    var soStyle = document.head.appendChild(document.createElement('style'));
+    screens.forEach(function (s) { soState[s.cls] = !s.extra; soKeys.push(s.cls); });
 
     // Restore persisted state
     try {
@@ -1777,14 +1970,86 @@
         if (saved) soState = Object.assign(soState, JSON.parse(saved));
     } catch (e) {}
 
+    // The weights of a font share one cell, or have a column under each screen.
+    // The values themselves move, so edits, undo and saving work the same in both.
+    function placeWeights(row) {
+        var home = row.weightCell || (row.weightCell = row.querySelector('.col-weight'));
+        if (!home || !soState || soState.weight === !home.parentNode) return; // no soState yet: applyScreenOpts() does all rows
+        var bad   = row.querySelector('.is-invalid > [data-field="weight"]');
+        var cells = [];
+        if (!soState.weight) row.insertBefore(home, row.querySelector('.bnp-first'));
+        screens.forEach(function (s) {
+            var el   = (home.parentNode && !soState.weight ? row : home).querySelector('[data-field="weight"][data-bp="' + s.bp + '"]');
+            var from = el.closest('td'), to = home;
+            if (soState.weight) {
+                to = document.createElement('td');
+                to.className = 'bnp-td-' + s.cls;
+                row.querySelector('[data-field="size"][data-bp="' + s.bp + '"]').closest('td').after(to);
+            }
+            if (to !== home) to.appendChild(el);
+            else if (s.bp === 'desktop') home.prepend(el);
+            else home.querySelector('.bnp-owns').appendChild(el);
+            if (from !== home) from.remove();
+            if (s.bp !== 'desktop') {
+                el.classList.toggle('bnp-own', !soState.weight);
+                ('dashicons ' + s.icon).split(' ').forEach(function (c) { el.classList.toggle(c, !soState.weight); });
+                if (soState.weight) {
+                    ['role', 'tabindex', 'title', 'aria-label'].forEach(function (a) { el.removeAttribute(a); });
+                    el.setAttribute('contenteditable', 'true');
+                } else {
+                    el.removeAttribute('contenteditable');
+                    el.setAttribute('role', 'button');
+                    el.tabIndex = 0;
+                    nameOwn(el);
+                }
+            }
+            cells.push([to, !!dirty[cellKey(el)]]);
+        });
+        if (soState.weight) home.remove();
+        home.classList.remove('is-dirty', 'is-invalid');
+        cells.forEach(function (c) { if (c[1]) c[0].classList.add('is-dirty'); if (c[1] && bad) c[0].classList.add('is-invalid'); });
+    }
+
+    function placeWeightHeads() {
+        var first = document.querySelector('.bnp-globals thead .bnp-first');
+        if (!first) return;
+        var table = first.closest('table');
+        var home  = table.weightHead || (table.weightHead = table.querySelector('.bnp-th-weight'));
+        if (soState.weight === !home.parentNode) return;
+        if (soState.weight) home.remove(); else first.before(home);
+        screens.forEach(function (s) {
+            var heads = table.querySelectorAll('.bnp-th-' + s.cls); // the screen, then its columns
+            heads[0].colSpan = soState.weight ? 5 : 4;
+            if (!soState.weight) { heads[2].remove(); return; }
+            var th = document.createElement('th');
+            th.className   = 'bnp-th bnp-th-' + s.cls;
+            th.textContent = 'Weight';
+            heads[1].after(th);
+        });
+    }
+
     function applyScreenOpts() {
         var wrap = document.querySelector('.bnp-wrap');
         if (!wrap) return;
-        wrap.classList.toggle('bnp-hide-desk', !soState.desk);
-        wrap.classList.toggle('bnp-hide-tab',  !soState.tab);
-        wrap.classList.toggle('bnp-hide-mob',  !soState.mob);
+        // Hidden screens, and every other visible one a little darker
+        var shown = screens.filter(function (s) { return soState[s.cls]; });
+        soStyle.textContent = screens.map(function (s) {
+            var cells = '.bnp-globals .bnp-t', at = shown.indexOf(s);
+            if (at < 0) return cells + 'd-' + s.cls + ',' + cells + 'h-' + s.cls + '{display:none}';
+            return '.bnp-list:has(.bnp-so-check:hover #bnp-so-' + s.cls + '){--over-' + s.cls + ':rgba(20,20,20,.06)}'
+                + cells + 'd-' + s.cls + '{--band:' + (at % 2 ? 'var(--surface)' : 'var(--surface-2)') + ';--lit:var(--over-' + s.cls + ')}'
+                + cells + 'h-' + s.cls + '{--band:' + (at % 2 ? 'var(--surface-2)' : 'var(--track)') + '}';
+        }).join('');
+        var showBtn = document.getElementById('bnp-show-btn');
+        var hidden  = screens.filter(function (s) { return !soState[s.cls]; }).map(function (s) { return s.label.toLowerCase(); });
+        if (showBtn) {
+            showBtn.classList.toggle('has-hidden', !!hidden.length);
+            showBtn.title = hidden.length ? 'Hidden: ' + hidden.join(', ') : '';
+        }
+        placeWeightHeads();
+        document.querySelectorAll('.bnp-font-row').forEach(placeWeights);
         // Keep checkboxes in sync (needed on first load)
-        ['desk', 'tab', 'mob'].forEach(function (bp) {
+        soKeys.forEach(function (bp) {
             var cb = document.getElementById('bnp-so-' + bp);
             if (cb) cb.checked = soState[bp];
         });
@@ -1793,7 +2058,7 @@
     // Apply immediately so columns are hidden before the user sees them
     applyScreenOpts();
 
-    ['desk', 'tab', 'mob'].forEach(function (bp) {
+    soKeys.forEach(function (bp) {
         var cb = document.getElementById('bnp-so-' + bp);
         if (!cb) return;
         cb.addEventListener('change', function () {
@@ -1814,8 +2079,6 @@
     var fmpPreview        = document.getElementById('bnp-fmp-preview');
     var fmpFamilyInput    = document.getElementById('bnp-fmp-family');
     var fmpFamilyList     = document.getElementById('bnp-fmp-family-list');
-    var fmpWeightInput    = document.getElementById('bnp-fmp-weight');
-    var fmpWeightSlider   = document.getElementById('bnp-fmp-weight-slider');
     var fontModalTitle    = document.getElementById('bnp-font-modal-title');
 
     // Working state for the currently open modal
@@ -1867,6 +2130,14 @@
         return val + unit;
     }
 
+    // Offers units the list does not have (vh, %, ch…) when a value uses one
+    function fmpSetUnit(unitSel, unit) {
+        if (!Array.from(unitSel.options).some(function (o) { return o.value === unit; })) {
+            unitSel.add(new Option(unit, unit), unitSel.options.length - 1);
+        }
+        unitSel.value = unit;
+    }
+
     // Mark an input as numeric-only (when unit != 'custom') or free-text ('custom').
     // Call whenever a unit select changes or an input is first populated.
     function fmpSetInputNumericMode(inp, unit) {
@@ -1885,12 +2156,7 @@
         var content = document.getElementById('bnp-fmp-saved-content');
         if (!content || !fmpSavedState) return;
 
-        var fieldLabels = { size: 'Size', line_height: 'Line height', letter_spacing: 'Letter spacing', word_spacing: 'Word spacing' };
-        var bps = [
-            { bp: 'desktop', label: 'Desktop', icon: 'dashicons-desktop', cls: 'desk' },
-            { bp: 'tablet',  label: 'Tablet',  icon: 'dashicons-tablet',  cls: 'tab'  },
-            { bp: 'mobile',  label: 'Mobile',  icon: 'dashicons-smartphone', cls: 'mob' },
-        ];
+        var fieldLabels = { size: 'Size', weight: 'Weight', line_height: 'Line height', letter_spacing: 'Letter spacing', word_spacing: 'Word spacing' };
 
         function savedRow(key, val) {
             return '<div class="bnp-fmp-saved-row">' +
@@ -1904,16 +2170,15 @@
         html += savedRow('Style',      fmpFlatLabels.style[fmpSavedState.style]           || fmpSavedState.style      || '—');
         html += savedRow('Transform',  fmpFlatLabels.transform[fmpSavedState.transform]   || fmpSavedState.transform  || '—');
         html += savedRow('Decoration', fmpFlatLabels.decoration[fmpSavedState.decoration] || fmpSavedState.decoration || '—');
-        html += savedRow('Weight',     fmpSavedState.weight || '—');
         html += '</div>';
 
         html += '<div class="bnp-fmp-saved-bps">';
-        bps.forEach(function (b) {
+        screens.forEach(function (b) {
             var bpData = fmpSavedState.bp[b.bp] || {};
             html += '<div class="bnp-fmp-saved-bp bnp-fmp-saved-bp--' + b.cls + '">';
             html += '<div class="bnp-fmp-saved-bp-head">' +
-                '<span class="dashicons ' + b.icon + '"></span>' + b.label + '</div>';
-            ['size', 'line_height', 'letter_spacing', 'word_spacing'].forEach(function (f) {
+                '<span class="dashicons ' + b.icon + '"></span>' + escH(b.label) + '</div>';
+            ['size', 'weight', 'line_height', 'letter_spacing', 'word_spacing'].forEach(function (f) {
                 html += savedRow(fieldLabels[f], bpData[f] || '—');
             });
             html += '</div>';
@@ -1923,23 +2188,217 @@
         content.innerHTML = html;
     }
 
+    // The value a screen shows: its own, else that of the next bigger screen, down from desktop.
+    // Widescreen, the only one above desktop, takes it from desktop.
+    function fmpSource(bp, field) { // the screen it comes from
+        var i = screens.map(function (s) { return s.bp; }).indexOf(bp);
+        while (!fmpState.bp[screens[i].bp][field] && screens[i].bp !== 'desktop') i += screens[i].bp === 'widescreen' ? 1 : -1;
+        return screens[i];
+    }
+    function fmpValueOn(bp, field) { return fmpState.bp[fmpSource(bp, field).bp][field]; }
+
+    // Empty fields show in grey what the screen uses, and their slider stands there
+    function fmpShowInherited() {
+        fontModal.querySelectorAll('.bnp-fmp-bp-panel[data-bp="' + fmpActiveBp + '"] .bnp-fmp-bp-input').forEach(function (inp) {
+            var source  = fmpSource(fmpActiveBp, inp.dataset.field);
+            var from    = source.bp === fmpActiveBp ? '' : fmpState.bp[source.bp][inp.dataset.field];
+            var row     = inp.closest('.bnp-fmp-row');
+            var label   = row.querySelector('.bnp-fmp-row-label');
+            if (from) label.dataset.from = 'from ' + source.label; else delete label.dataset.from;
+            var unitSel = row.querySelector('.bnp-fmp-unit');
+            var slider  = row.querySelector('.bnp-fmp-slider');
+            // The unit goes along, but not while someone types here or after they chose another one
+            if (!from) delete inp.dataset.from;
+            else if (unitSel && inp.dataset.from !== from && document.activeElement !== inp) {
+                inp.dataset.from = from;
+                fmpSetUnit(unitSel, fmpParseValUnit(from, unitSel.dataset.defaultUnit).unit);
+                fmpSetInputNumericMode(inp, unitSel.value);
+                if (slider) slider.disabled = unitSel.value !== 'px';
+            }
+            var number  = unitSel && /^-?[\d.]+/.test(from) && from.replace(/^-?[\d.]+/, '') === unitSel.value ? parseFloat(from) : null;
+            inp.placeholder = !from ? (unitSel && unitSel.value === 'custom' ? 'CSS value' : '—') : number === null ? from : number;
+            if (!slider) return;
+            slider.classList.toggle('is-inherited', !fmpState.bp[fmpActiveBp][inp.dataset.field]);
+            if (number === null || slider.disabled) return;
+            slider.value = number;
+            fmpFillSlider(slider);
+        });
+    }
+
     function fmpApplyToPreview() {
         if (!fmpPreview) return;
         var fam    = fmpState.family;
-        var bpData = fmpState.bp[fmpActiveBp] || {};
+        var on     = function (field) { return fmpValueOn(fmpActiveBp, field); };
         fmpPreview.style.fontFamily     = (fam && fam !== '—') ? '"' + fam + '", sans-serif' : 'inherit';
         fmpPreview.style.fontStyle      = fmpState.style      || '';
         fmpPreview.style.textTransform  = fmpState.transform  || '';
         fmpPreview.style.textDecoration = fmpState.decoration || '';
-        // Weight is flat (same for all BPs)
-        var w = fmpState.weight || '';
-        fmpPreview.style.fontWeight     = (w && w !== '—') ? w : '';
+        fmpPreview.style.fontWeight     = on('weight');
         // Per-BP properties — fmpPx handles px-only numbers, passes everything else through
-        fmpPreview.style.fontSize      = fmpPx(bpData.size) || '48px';
-        fmpPreview.style.lineHeight    = bpData.line_height    || '';
-        fmpPreview.style.letterSpacing = fmpPx(bpData.letter_spacing);
-        fmpPreview.style.wordSpacing   = fmpPx(bpData.word_spacing);
+        fmpPreview.style.fontSize      = fmpPx(on('size')) || '48px';
+        fmpPreview.style.lineHeight    = on('line_height') || '';
+        fmpPreview.style.letterSpacing = fmpPx(on('letter_spacing'));
+        fmpPreview.style.wordSpacing   = fmpPx(on('word_spacing'));
+        fmpShowInherited();
+        drawTicker();
     }
+
+    // ── Weight ticker: a dot for each weight the font has. In this window, and under a weight cell in the table ──
+    var weightNames = { 100: 'Thin', 200: 'Extra light', 300: 'Light', 400: 'Regular', 500: 'Medium', 600: 'Semibold', 700: 'Bold', 800: 'Extra bold', 900: 'Black' };
+
+    // weight is what the screen shows, own whether it is set for this screen itself
+    function paintTicker(ticker, family, weight, own) {
+        var list = weightsOf(family);
+        if (ticker.dataset.weights !== list.join()) {
+            ticker.dataset.weights = list.join();
+            ticker.innerHTML = list.map(function (w) { return '<span class="bnp-tick" data-weight="' + w + '"><i></i></span>'; }).join('')
+                + '<span class="bnp-ticker-grip"></span><span class="bnp-ticker-tip" aria-hidden="true"><b></b><span></span></span>';
+        }
+        var want = parseFloat(String(weight || 400).replace('normal', '400').replace('bold', '700')) || 400;
+        var now  = nearestWeight(want, list);
+        ticker.querySelectorAll('.bnp-tick').forEach(function (t) {
+            t.classList.toggle('is-current', +t.dataset.weight === now);
+            t.classList.toggle('is-below', +t.dataset.weight < now);
+        });
+        ticker.style.setProperty('--at', (list.indexOf(now) + .5) / list.length * 100 + '%');
+        ticker.classList.toggle('is-inherited', !own);
+        ticker.setAttribute('aria-valuemin', list[0]);
+        ticker.setAttribute('aria-valuemax', list[list.length - 1]);
+        ticker.setAttribute('aria-valuenow', now);
+        ticker.setAttribute('aria-valuetext', now + ' ' + weightNames[now]);
+        ticker.nextElementSibling.textContent = want !== now ? 'This font has no ' + want + ', so browsers use ' + now + '.'
+            : list.length === 1 ? 'This font only comes in ' + now + '.' : '';
+    }
+
+    function drawTicker() {
+        paintCellTicker();
+        if (!fontModal || !fmpState.bp) return;
+        var ticker = fontModal.querySelector('.bnp-ticker[data-bp="' + fmpActiveBp + '"]');
+        if (ticker) paintTicker(ticker, fmpState.family, fmpValueOn(fmpActiveBp, 'weight'), fmpState.bp[fmpActiveBp].weight);
+    }
+
+    function tickTip(ticker, weight) {
+        ticker.classList.toggle('has-tip', !!weight);
+        if (!weight) return;
+        var tick = ticker.querySelector('[data-weight="' + weight + '"]');
+        var tip  = ticker.querySelector('.bnp-ticker-tip');
+        var name = tip.lastElementChild;
+        tip.style.left = tick.offsetLeft + tick.offsetWidth / 2 + 'px';
+        if (tip.firstElementChild.textContent === String(weight)) return;
+        tip.firstElementChild.textContent = weight;
+        name.textContent = weightNames[weight];
+        name.replaceWith(name.cloneNode(true)); // plays its small arrival again
+    }
+
+    // The weight that lies `by` dots further
+    function nextWeight(ticker, by) {
+        var list = ticker.dataset.weights.split(',');
+        return list[Math.max(0, Math.min(list.length - 1, list.indexOf(ticker.getAttribute('aria-valuenow')) + by))];
+    }
+
+    function useTicker(ticker, pick) {
+        var held = false;
+        function tickTo(weight) { tickTip(ticker, weight); pick(String(weight)); }
+        function at(e) { // the dot nearest to the pointer
+            var best = 0, gap = Infinity;
+            ticker.querySelectorAll('.bnp-tick').forEach(function (t) {
+                var r = t.getBoundingClientRect(), d = Math.abs(r.left + r.width / 2 - e.clientX);
+                if (d < gap) { gap = d; best = t.dataset.weight; }
+            });
+            return best;
+        }
+        // The handle leans towards the pointer until it snaps to the next dot
+        function lean(e) {
+            var r = ticker.querySelector('.is-current').getBoundingClientRect(), max = Math.min(6, r.width / 4);
+            ticker.style.setProperty('--pull', Math.max(-max, Math.min(max, (e.clientX - r.left - r.width / 2) * .45)) + 'px');
+        }
+        function release() { held = false; ticker.classList.remove('is-held'); ticker.style.setProperty('--pull', '0px'); }
+        ticker.addEventListener('pointerdown', function (e) {
+            if (e.button) return;
+            held = true;
+            ticker.setPointerCapture(e.pointerId);
+            ticker.classList.add('is-held');
+            tickTo(at(e));
+        });
+        ticker.addEventListener('pointermove', function (e) {
+            if (held) { tickTo(at(e)); lean(e); }
+            else if (e.pointerType !== 'touch') tickTip(ticker, at(e));
+        });
+        ticker.addEventListener('pointerup', function (e) { release(); if (e.pointerType === 'touch') tickTip(ticker); });
+        ticker.addEventListener('pointercancel', function () { release(); tickTip(ticker); });
+        ticker.addEventListener('pointerleave', function () { if (!held) tickTip(ticker); });
+        ticker.addEventListener('blur', function () { tickTip(ticker); });
+        ticker.addEventListener('keydown', function (e) {
+            var by = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, Home: -9, End: 9 }[e.key];
+            if (!by) return;
+            e.preventDefault();
+            tickTo(nextWeight(ticker, by));
+        });
+    }
+
+    // Goes through the text field, so typing and ticking are the same edit
+    if (fontModal) fontModal.querySelectorAll('.bnp-ticker').forEach(function (ticker) {
+        useTicker(ticker, function (weight) {
+            var inp = ticker.closest('.bnp-fmp-row').querySelector('.bnp-fmp-bp-input');
+            if (inp.value === weight) return;
+            inp.value = weight;
+            inp.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+    });
+
+    // ── The same ticker under the weight cell that is being edited ──
+    var cellTicker = null; // { el: the cell's value, box, ticker }
+
+    function paintCellTicker() {
+        if (!cellTicker) return;
+        var row = cellTicker.el.closest('tr'), own = '', shown = '', past = false;
+        screens.forEach(function (s) { // biggest first; every screen but widescreen passes its weight on
+            var v = row.querySelector('[data-field="weight"][data-bp="' + s.bp + '"]').textContent.trim().replace(/^—$/, '');
+            if (s.bp === cellTicker.el.dataset.bp) { own = v; past = true; }
+            else if (!past && s.bp !== 'widescreen') shown = v || shown;
+            if (s.bp === 'desktop' && cellTicker.el.dataset.bp === 'widescreen') shown = v;
+        });
+        paintTicker(cellTicker.ticker, row.querySelector('[data-field="family"]').textContent.trim(), own || shown, own);
+    }
+
+    function placeCellTicker() {
+        var r = cellTicker.el.closest('td').getBoundingClientRect(), w = cellTicker.box.offsetWidth;
+        cellTicker.box.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+        cellTicker.box.style.top  = r.bottom + 4 + 'px';
+    }
+
+    function closeCellTicker() {
+        if (!cellTicker) return;
+        cellTicker.box.remove();
+        cellTicker = null;
+    }
+
+    document.addEventListener('focusin', function (e) {
+        if (!e.target.matches('.bnp-globals [data-field="weight"][contenteditable="true"]')) return;
+        closeCellTicker();
+        var el  = e.target;
+        var box = document.createElement('div');
+        box.className = 'bnp-ui bnp-weight-pop';
+        box.setAttribute('aria-hidden', 'true'); // the cell itself is the way in for screen readers
+        box.innerHTML = '<div class="bnp-ticker"></div><p class="bnp-hint bnp-ticker-note"></p>';
+        box.addEventListener('pointerdown', function (ev) { ev.preventDefault(); });
+        box.addEventListener('mousedown', function (ev) { ev.preventDefault(); }); // the cell keeps the focus
+        document.body.appendChild(box);
+        cellTicker = { el: el, box: box, ticker: box.firstElementChild };
+        useTicker(cellTicker.ticker, function (weight) { if (cellValue(el) !== weight) putValue(el, weight); });
+        paintCellTicker();
+        placeCellTicker();
+    });
+    document.addEventListener('focusout', function (e) { if (cellTicker && e.target === cellTicker.el) closeCellTicker(); });
+    window.addEventListener('scroll', function () { if (cellTicker) placeCellTicker(); }, true);
+    window.addEventListener('resize', closeCellTicker);
+    document.addEventListener('keydown', function (e) {
+        if (!cellTicker || e.target !== cellTicker.el) return;
+        if (e.key === 'Escape') return closeCellTicker();
+        if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+        e.preventDefault();
+        putValue(cellTicker.el, nextWeight(cellTicker.ticker, e.key === 'ArrowUp' ? 1 : -1));
+    });
 
     // Put a pill group's thumb behind its active pill. It slides, unless "still" is set.
     function placeThumb(group, still) {
@@ -1973,11 +2432,17 @@
         placeThumb(group);
     }
 
-    var fmpFonts = fmpFamilyList && fontList(fmpFamilyList, function () { return fmpState.family; }, function (name) {
+    var fmpFonts = fmpFamilyList && fontList(fmpFamilyList, fmpFamilyInput, function () { return fmpState.family; }, function (name) {
         var item = make('div', 'bnp-fmp-fl-item', name);
         item.dataset.font     = name;
         item.style.fontFamily = cssFontName(name) + ', sans-serif';
         return item;
+    }, function (name) {
+        fmpFamilyInput.value = name;
+        fmpState.family = name;
+        fmpFamilyList.style.display = 'none';
+        if (googleFontSet[name]) loadGoogleFont(name);
+        fmpApplyToPreview();
     });
 
     function fmpShowFamilyList(query) {
@@ -1985,7 +2450,7 @@
         fmpFonts(query);
     }
 
-    function openFontModal(triggerBtn) {
+    function openFontModal(triggerBtn, screen) {
         if (!fontModal) return;
 
         fmpSourceRow = triggerBtn.closest('tr');
@@ -1998,21 +2463,18 @@
         var decorTrig = row ? row.querySelector('[data-field="decoration"]') : null;
         var nameEl    = row ? row.querySelector('[data-field="name"]') : null;
 
-        // Read flat weight from the dedicated flat cell
-        var weightEl = row ? row.querySelector('[data-field="weight"][data-bp=""]') : null;
-        var weightV  = weightEl ? weightEl.textContent.trim() : '';
-
         fmpState = {
             family:     famSpan   ? famSpan.textContent.trim().replace(/^—$/, '')   : (triggerBtn.dataset.fontFamily    || ''),
             style:      styleTrig ? (styleTrig.dataset.value  || '') : (triggerBtn.dataset.fontStyle     || ''),
             transform:  transTrig ? (transTrig.dataset.value  || '') : (triggerBtn.dataset.fontTransform  || ''),
             decoration: decorTrig ? (decorTrig.dataset.value  || '') : (triggerBtn.dataset.fontDecoration || ''),
-            weight:     (weightV && weightV !== '—') ? weightV : '',
-            bp: { desktop: {}, tablet: {}, mobile: {} }
+            bp: {}
         };
 
-        ['desktop', 'tablet', 'mobile'].forEach(function (bp) {
-            ['size', 'line_height', 'letter_spacing', 'word_spacing'].forEach(function (f) {
+        screens.forEach(function (s) {
+            var bp = s.bp;
+            fmpState.bp[bp] = {};
+            ['size', 'weight', 'line_height', 'letter_spacing', 'word_spacing'].forEach(function (f) {
                 var el = row ? row.querySelector('[data-field="' + f + '"][data-bp="' + bp + '"]') : null;
                 var v  = el ? el.textContent.trim() : '';
                 fmpState.bp[bp][f] = (v && v !== '—') ? v : '';
@@ -2030,16 +2492,8 @@
             fmpSetActivePill(field, fmpState[field]);
         });
 
-        // Flat weight input + slider
-        if (fmpWeightInput)  fmpWeightInput.value = fmpState.weight || '';
-        if (fmpWeightSlider) {
-            var wn = parseFloat(fmpState.weight);
-            fmpWeightSlider.value = !isNaN(wn) ? Math.max(100, Math.min(900, wn)) : 400;
-            fmpFillSlider(fmpWeightSlider);
-        }
-
         // BP panels — populate inputs, unit selects, and sliders
-        fmpActiveBp = 'desktop';
+        fmpActiveBp = screen || 'desktop';
         fontModal.querySelectorAll('.bnp-fmp-bp-panel').forEach(function (panel) {
             var bp = panel.dataset.bp;
             panel.querySelectorAll('.bnp-fmp-bp-input').forEach(function (inp) {
@@ -2047,27 +2501,26 @@
                 var stored  = fmpState.bp[bp][field] || '';
                 var row     = inp.closest('.bnp-fmp-row');
                 var unitSel = row && row.querySelector('.bnp-fmp-unit');
-                var defUnit = unitSel ? unitSel.dataset.defaultUnit : 'px';
-                var parsed  = fmpParseValUnit(stored, defUnit);
-                inp.value = parsed.val;
-                if (unitSel) {
-                    // Offer units the list does not have (vh, %, ch…) when the saved value uses one
-                    if (!Array.from(unitSel.options).some(function (o) { return o.value === parsed.unit; })) {
-                        unitSel.add(new Option(parsed.unit, parsed.unit), unitSel.options.length - 1);
-                    }
-                    unitSel.value = parsed.unit;
+                if (!unitSel) { // weight: a number or a word such as bold
+                    inp.value = stored;
+                    fmpInputToSlider(inp);
+                    return;
                 }
+                var parsed  = fmpParseValUnit(stored, unitSel.dataset.defaultUnit);
+                inp.value = parsed.val;
+                delete inp.dataset.from;
+                fmpSetUnit(unitSel, parsed.unit);
                 fmpSetInputNumericMode(inp, parsed.unit);
                 fmpInputToSlider(inp);
             });
         });
 
-        // Reset BP tabs to desktop
+        // Start at the asked screen
         fontModal.querySelectorAll('.bnp-fmp-bp-tab').forEach(function (t) {
-            t.classList.toggle('is-active', t.dataset.bp === 'desktop');
+            t.classList.toggle('is-active', t.dataset.bp === fmpActiveBp);
         });
         fontModal.querySelectorAll('.bnp-fmp-bp-panel').forEach(function (p) {
-            p.style.display = p.dataset.bp === 'desktop' ? '' : 'none';
+            p.style.display = p.dataset.bp === fmpActiveBp ? '' : 'none';
         });
 
         // Set title
@@ -2134,31 +2587,11 @@
         fmpFillSlider(sl);
     }
 
-    // ── Flat weight input + slider ──
-    if (fmpWeightInput) {
-        fmpWeightInput.addEventListener('input', function () {
-            fmpState.weight = fmpWeightInput.value.trim();
-            if (fmpWeightSlider) {
-                var n = parseFloat(fmpState.weight);
-                if (!isNaN(n)) { fmpWeightSlider.value = Math.max(100, Math.min(900, n)); fmpFillSlider(fmpWeightSlider); }
-            }
-            fmpApplyToPreview();
-        });
-    }
-    if (fmpWeightSlider) {
-        fmpWeightSlider.addEventListener('input', function () {
-            fmpState.weight = fmpWeightSlider.value;
-            if (fmpWeightInput) fmpWeightInput.value = fmpWeightSlider.value;
-            fmpFillSlider(fmpWeightSlider);
-            fmpApplyToPreview();
-        });
-    }
-
     // ── Family search input ──
     if (fmpFamilyInput) {
         fmpFamilyInput.addEventListener('input', function () {
             fmpState.family = fmpFamilyInput.value.trim();
-            fmpShowFamilyList(fmpState.family);
+            fmpFamilyList.style.display = 'block'; // the list searches by itself
             if (fmpState.family && googleFontSet[fmpState.family]) loadGoogleFont(fmpState.family);
             fmpApplyToPreview();
         });
@@ -2170,24 +2603,16 @@
         fmpFamilyInput.addEventListener('click', function () {
             if (fmpFamilyList.style.display === 'none') fmpShowFamilyList(''); // still focused after a font was picked
         });
+        // Escape closes the list first, the window only after that; the arrows open a closed list
+        fmpFamilyInput.addEventListener('keydown', function (e) {
+            var open = fmpFamilyList.style.display !== 'none';
+            if (e.key === 'Escape' && open) { e.stopPropagation(); fmpFamilyList.style.display = 'none'; }
+            if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !open) { e.preventDefault(); e.stopImmediatePropagation(); fmpShowFamilyList(''); }
+        }, true);
         fmpFamilyInput.addEventListener('blur', function () {
             setTimeout(function () {
                 if (fmpFamilyList && document.activeElement !== fmpFamilyInput) fmpFamilyList.style.display = 'none';
             }, 160);
-        });
-    }
-
-    if (fmpFamilyList) {
-        fmpFamilyList.addEventListener('mousedown', function (e) {
-            var item = e.target.closest('.bnp-fmp-fl-item');
-            if (!item) return;
-            e.preventDefault();
-            var f = item.dataset.font;
-            if (fmpFamilyInput) fmpFamilyInput.value = f;
-            fmpState.family = f;
-            fmpFamilyList.style.display = 'none';
-            if (googleFontSet[f]) loadGoogleFont(f);
-            fmpApplyToPreview();
         });
     }
 
@@ -2242,7 +2667,7 @@
                 var field   = inp.dataset.field;
                 var row     = inp.closest('.bnp-fmp-row');
                 var unitSel = row && row.querySelector('.bnp-fmp-unit');
-                var unit    = unitSel ? unitSel.value : 'px';
+                var unit    = unitSel ? unitSel.value : '';
                 fmpState.bp[bp][field] = fmpCombineValUnit(inp.value, unit);
                 fmpInputToSlider(inp);
                 if (bp === fmpActiveBp) fmpApplyToPreview();
@@ -2250,18 +2675,29 @@
             }
 
             // Slider changed → sync sibling input, append its unit, update state + preview
-            // (skip if no data-bp — the flat weight slider is handled separately)
             var sl = e.target.closest('.bnp-fmp-slider');
             if (sl && sl.dataset.bp) {
                 var bp      = sl.dataset.bp;
                 var field   = sl.dataset.field;
                 var row     = sl.closest('.bnp-fmp-row');
                 var unitSel = row && row.querySelector('.bnp-fmp-unit');
-                var unit    = unitSel ? unitSel.value : 'px';
+                var unit    = unitSel ? unitSel.value : '';
                 fmpSliderToInput(sl);
                 fmpState.bp[bp][field] = fmpCombineValUnit(sl.value, unit);
                 if (bp === fmpActiveBp) fmpApplyToPreview();
             }
+        });
+
+        // An emptied field takes the unit of the bigger screen once it is left
+        fontModal.addEventListener('focusout', function (e) {
+            if (e.target.matches('.bnp-fmp-bp-input') && fmpState.bp && fontModal.style.display !== 'none') fmpShowInherited();
+        });
+
+        // A weight that was typed moves to one the font has
+        fontModal.addEventListener('change', function (e) {
+            if (!e.target.matches('.bnp-fmp-bp-input[data-field="weight"]') || !e.target.value) return;
+            e.target.value = realWeight(e.target.value, fmpState.family);
+            e.target.dispatchEvent(new Event('input', { bubbles: true }));
         });
 
         // Unit select changed → re-combine state, toggle slider, update preview
@@ -2346,18 +2782,10 @@
                 markDirty(trig);
             });
 
-            // Flat weight
-            var wEl = row.querySelector('[data-field="weight"][data-bp=""]');
-            if (wEl && fmpState.weight !== fmpSavedState.weight) {
-                var wv = fmpState.weight || '';
-                wEl.textContent = wv || '—';
-                wEl.classList.toggle('bnp-val-empty', !wv);
-                markDirty(wEl);
-            }
-
-            // Breakpoint fields (weight is now flat, not per-BP)
-            ['desktop', 'tablet', 'mobile'].forEach(function (bp) {
-                ['size', 'line_height', 'letter_spacing', 'word_spacing'].forEach(function (f) {
+            // Breakpoint fields
+            screens.forEach(function (s) {
+                var bp = s.bp;
+                ['size', 'weight', 'line_height', 'letter_spacing', 'word_spacing'].forEach(function (f) {
                     var el = row.querySelector('[data-field="' + f + '"][data-bp="' + bp + '"]');
                     if (!el || fmpState.bp[bp][f] === fmpSavedState.bp[bp][f]) return;
                     var v = fmpState.bp[bp][f] || '';
@@ -2379,10 +2807,10 @@
 
     // ── Open modal when preview chip is clicked ──
     document.addEventListener('click', function (e) {
-        var btn = e.target.closest('.bnp-preview');
+        var btn = e.target.closest('.bnp-preview, .bnp-own');
         if (!btn) return;
         e.stopPropagation();
-        openFontModal(btn);
+        openFontModal(btn, btn.dataset.bp);
     });
 
     /* ──────────────────────────────────────────────────

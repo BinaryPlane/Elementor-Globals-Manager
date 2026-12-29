@@ -44,6 +44,7 @@ function binaryplane_gm_render_page() {
     $settings   = binaryplane_gm_get_kit_settings();
     $fonts      = binaryplane_gm_normalize_fonts(binaryplane_gm_get_fonts($settings));
     $colors     = binaryplane_gm_normalize_colors(binaryplane_gm_get_colors($settings));
+    $screens    = binaryplane_gm_screens();
     $active_tab = isset($_GET['tab']) ? sanitize_key(wp_unslash($_GET['tab'])) : 'fonts'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only picks which tab to show.
     $base_url   = admin_url('admin.php?page=bnp-elementor-globals');
     ?>
@@ -72,32 +73,28 @@ function binaryplane_gm_render_page() {
                     <span class="dashicons dashicons-backup"></span> History
                 </button>
 
-                <!-- Tab-scoped export -->
-                <?php if (in_array($active_tab, ['fonts', 'colors'], true)): ?>
-                <a href="<?php echo esc_url(binaryplane_gm_export_url('json', $active_tab, $active_tab, $base_url)); ?>"
-                   class="bnp-btn bnp-btn--secondary" title="Export current tab only">
-                    <span class="dashicons dashicons-download"></span>
-                    Export <?php echo $active_tab === 'fonts' ? 'Fonts' : 'Colors'; ?> JSON
-                </a>
-                <a href="<?php echo esc_url(binaryplane_gm_export_url('csv', $active_tab, $active_tab, $base_url)); ?>"
-                   class="bnp-btn bnp-btn--secondary" title="Export current tab only">
-                    <span class="dashicons dashicons-media-spreadsheet"></span> CSV
-                </a>
-                <?php endif; ?>
-
-                <!-- Export all -->
+                <!-- Export: what on the left, the file type on the right -->
                 <div class="bnp-dropdown-wrap">
-                    <button class="bnp-btn bnp-btn--secondary bnp-dropdown-trigger" type="button">
-                        <span class="dashicons dashicons-database-export"></span> Export all
+                    <button class="bnp-btn bnp-btn--secondary bnp-dropdown-trigger" id="bnp-export-btn" type="button" aria-expanded="false" aria-controls="bnp-export-menu">
+                        <span class="dashicons dashicons-download"></span> Export
                         <span class="bnp-chevron"></span>
                     </button>
-                    <div class="bnp-dropdown-menu">
-                        <a href="<?php echo esc_url(binaryplane_gm_export_url('json', 'all', $active_tab, $base_url)); ?>" class="bnp-dropdown-item">
-                            <span class="dashicons dashicons-media-code"></span> All as JSON
-                        </a>
-                        <a href="<?php echo esc_url(binaryplane_gm_export_url('csv', 'all', $active_tab, $base_url)); ?>" class="bnp-dropdown-item">
-                            <span class="dashicons dashicons-media-spreadsheet"></span> All as CSV
-                        </a>
+                    <div class="bnp-dropdown-menu bnp-export-menu" id="bnp-export-menu">
+                        <?php foreach (['fonts' => ['Fonts', count($fonts)], 'colors' => ['Colors', count($colors)]] as $scope => list($what, $count)): ?>
+                        <div class="bnp-export-row">
+                            <span class="bnp-export-what"><?php echo esc_html($what); ?> <span class="bnp-badge" data-count="<?php echo esc_attr($scope); ?>"><?php echo (int) $count; ?></span></span>
+                            <?php foreach (['json' => 'JSON', 'csv' => 'CSV'] as $format => $label): ?>
+                            <a href="<?php echo esc_url(binaryplane_gm_export_url($format, $scope, $active_tab, $base_url)); ?>" class="bnp-btn bnp-btn--secondary" download
+                               aria-label="<?php echo esc_attr($what . ' as ' . $label); ?>"><?php echo esc_html($label); ?></a>
+                            <?php endforeach; ?>
+                        </div>
+                        <?php endforeach; ?>
+                        <div class="bnp-export-row bnp-export-row--both">
+                            <?php foreach (['json' => 'JSON', 'csv' => 'CSV'] as $format => $label): ?>
+                            <a href="<?php echo esc_url(binaryplane_gm_export_url($format, 'all', $active_tab, $base_url)); ?>" class="bnp-btn bnp-btn--secondary" download>Both as <?php echo esc_html($label); ?></a>
+                            <?php endforeach; ?>
+                        </div>
+                        <p class="bnp-hint bnp-export-unsaved" hidden>Your unsaved changes are not in the file. Save first to include them.</p>
                     </div>
                 </div>
 
@@ -141,13 +138,17 @@ function binaryplane_gm_render_page() {
                     <div>
                         <div>
                             <h2 class="bnp-list-title">Global fonts</h2>
-                            <p class="bnp-hint">Click a value to edit it, or Aa to see it large. Right-click a row for more.</p>
+                            <p class="bnp-hint">Click a value to edit it, or Aa for a large preview and weights per screen. Right-click a row for more.</p>
                         </div>
-                        <div class="bnp-columns" role="group" aria-label="Columns to show">
-                            <span class="bnp-columns-label">Show</span>
-                            <label class="bnp-so-check"><input type="checkbox" id="bnp-so-desk" checked> Desktop</label>
-                            <label class="bnp-so-check"><input type="checkbox" id="bnp-so-tab" checked> Tablet</label>
-                            <label class="bnp-so-check"><input type="checkbox" id="bnp-so-mob" checked> Mobile</label>
+                        <div class="bnp-dropdown-wrap bnp-show">
+                            <button class="bnp-btn bnp-btn--secondary bnp-dropdown-trigger" id="bnp-show-btn" type="button" aria-expanded="false" aria-controls="bnp-show-menu">Show <span class="bnp-chevron"></span></button>
+                            <div class="bnp-dropdown-menu bnp-show-menu" id="bnp-show-menu" role="group" aria-label="Columns to show">
+                                <?php foreach ($screens as $screen): ?>
+                                <label class="bnp-so-check" title="<?php echo esc_attr($screen['size']); ?>"><input type="checkbox" id="bnp-so-<?php echo esc_attr($screen['cls']); ?>"<?php checked(!$screen['extra']); ?>> <span class="dashicons <?php echo esc_attr($screen['icon']); ?>"></span> <?php echo esc_html($screen['label']); ?></label>
+                                <?php endforeach; ?>
+                                <hr>
+                                <label class="bnp-so-check" title="A weight column under every screen"><input type="checkbox" id="bnp-so-weight"> <span class="dashicons dashicons-editor-textcolor"></span> Weight per screen</label>
+                            </div>
                         </div>
                     </div>
                     <!-- Lies over the heading while rows are ticked -->
@@ -170,18 +171,18 @@ function binaryplane_gm_render_page() {
                                 <th rowspan="2" class="col-name">Name</th>
                                 <th rowspan="2" class="col-id">ID</th>
                                 <th rowspan="2">Family</th>
-                                <th rowspan="2">Style</th>
-                                <th rowspan="2">Transform</th>
-                                <th rowspan="2">Decoration</th>
-                                <th rowspan="2">Weight</th>
-                                <th colspan="4" scope="colgroup" class="bnp-th-desk"><span class="dashicons dashicons-desktop"></span>Desktop</th>
-                                <th colspan="4" scope="colgroup" class="bnp-th-tab"><span class="dashicons dashicons-tablet"></span>Tablet</th>
-                                <th colspan="4" scope="colgroup" class="bnp-th-mob"><span class="dashicons dashicons-smartphone"></span>Mobile</th>
+                                <th rowspan="2" class="bnp-th-flat">Style</th>
+                                <th rowspan="2" class="bnp-th-flat">Transform</th>
+                                <th rowspan="2" class="bnp-th-flat">Decoration</th>
+                                <th rowspan="2" class="bnp-th-weight">Weight</th>
+                                <?php foreach ($screens as $screen): ?>
+                                <th colspan="4" scope="colgroup" class="bnp-th-<?php echo esc_attr($screen['cls']); ?> bnp-first bnp-last" title="<?php echo esc_attr($screen['size']); ?>"><span class="dashicons <?php echo esc_attr($screen['icon']); ?>"></span><?php echo esc_html($screen['label']); ?></th>
+                                <?php endforeach; ?>
                             </tr>
                             <tr>
-                                <?php foreach (['desk', 'tab', 'mob'] as $cls_suffix): ?>
+                                <?php foreach ($screens as $screen): ?>
                                 <?php foreach (['Size' => 'Size', 'Line' => 'Line height', 'Letter' => 'Letter spacing', 'Word' => 'Word spacing'] as $short => $full): ?>
-                                <th class="bnp-th bnp-th-<?php echo esc_attr($cls_suffix); ?>" title="<?php echo esc_attr($full); ?>"><?php echo esc_html($short); ?></th>
+                                <th class="bnp-th bnp-th-<?php echo esc_attr($screen['cls'] . ($short === 'Size' ? ' bnp-first' : ($short === 'Word' ? ' bnp-last' : ''))); ?>" title="<?php echo esc_attr($full); ?>"><?php echo esc_html($short); ?></th>
                                 <?php endforeach; ?>
                                 <?php endforeach; ?>
                             </tr>
@@ -255,22 +256,33 @@ function binaryplane_gm_render_page() {
                                 </td>
                                 <?php endforeach; ?>
 
-                                <!-- Weight (flat — same value across all breakpoints) -->
-                                <?php $fw = $font['desktop']['weight'] ?? ''; $fw_empty = (!$fw || $fw === '—'); ?>
-                                <td><span contenteditable="true" spellcheck="false"
-                                          data-type="font" data-id="<?php echo esc_attr($fid); ?>" data-field="weight" data-bp=""
-                                          <?php echo $fw_empty ? 'class="bnp-val-empty"' : ''; ?>
-                                    ><?php echo esc_html($fw_empty ? '—' : $fw); ?></span></td>
-
-                                <!-- Responsive columns (size, line-height, letter-spacing, word-spacing) -->
+                                <!-- Weight. A weight of its own for another screen is an icon, set in the font window -->
+                                <td class="col-weight">
                                 <?php
-                                $bp_map = ['desktop' => 'desk', 'tablet' => 'tab', 'mobile' => 'mob'];
-                                foreach ($bp_map as $bp => $cls_suffix):
+                                $v     = $font['desktop']['weight'] ?? '—';
+                                $empty = ($v === '—' || $v === '');
+                                ?>
+                                <span contenteditable="true" spellcheck="false" <?php echo $empty ? 'class="bnp-val-empty"' : ''; ?> data-type="font" data-id="<?php echo esc_attr($fid); ?>" data-field="weight" data-bp="desktop"><?php echo esc_html($empty ? '—' : $v); ?></span>
+                                <span class="bnp-owns">
+                                <?php foreach ($screens as $screen):
+                                    if ($screen['bp'] === 'desktop') continue;
+                                    $v     = $font[$screen['bp']]['weight'] ?? '—';
+                                    $empty = ($v === '—' || $v === '');
+                                    $tip   = $screen['label'] . ' weight ' . $v; ?>
+                                    <span role="button" tabindex="0" spellcheck="false" class="bnp-own dashicons <?php echo esc_attr($screen['icon'] . ($empty ? ' bnp-val-empty' : '')); ?>" title="<?php echo esc_attr($tip); ?>" aria-label="<?php echo esc_attr($tip); ?>" data-type="font" data-id="<?php echo esc_attr($fid); ?>" data-field="weight" data-bp="<?php echo esc_attr($screen['bp']); ?>"><?php echo esc_html($empty ? '—' : $v); ?></span>
+                                <?php endforeach; ?>
+                                </span>
+                                </td>
+
+                                <!-- Responsive columns -->
+                                <?php
+                                foreach ($screens as $screen):
+                                    $bp = $screen['bp'];
                                     foreach (['size', 'line_height', 'letter_spacing', 'word_spacing'] as $key):
                                         $v     = $font[$bp][$key] ?? '—';
                                         $empty = ($v === '—' || $v === '');
                                 ?>
-                                    <td class="bnp-td-<?php echo esc_attr($cls_suffix); ?>">
+                                    <td class="bnp-td-<?php echo esc_attr($screen['cls'] . ($key === 'size' ? ' bnp-first' : ($key === 'word_spacing' ? ' bnp-last' : ''))); ?>">
                                         <span contenteditable="true" spellcheck="false"
                                               data-type="font" data-id="<?php echo esc_attr($fid); ?>"
                                               data-field="<?php echo esc_attr($key); ?>"
@@ -451,47 +463,37 @@ function binaryplane_gm_render_page() {
                         </div>
                     </div>
 
-                    <!-- Weight (flat — applies to all breakpoints) -->
-                    <div class="bnp-fmp-group">
-                        <label class="bnp-fmp-label" for="bnp-fmp-weight">Weight</label>
-                        <div class="bnp-fmp-row bnp-fmp-row--weight">
-                            <input type="text" id="bnp-fmp-weight" class="bnp-fmp-input" placeholder="400" spellcheck="false">
-                            <input type="range" id="bnp-fmp-weight-slider" class="bnp-fmp-slider" min="100" max="900" step="100" value="400">
-                        </div>
-                    </div>
-
                     <!-- Breakpoint tabs + fields -->
                     <div class="bnp-fmp-group bnp-fmp-group--bp">
-                        <div class="bnp-fmp-bp-tabs">
-                            <button class="bnp-fmp-bp-tab is-active" data-bp="desktop" type="button">
-                                <span class="dashicons dashicons-desktop"></span> Desktop
+                        <div class="bnp-fmp-bp-tabs<?php echo count($screens) > 3 ? ' is-many' : ''; ?>">
+                            <?php foreach ($screens as $screen): ?>
+                            <button class="bnp-fmp-bp-tab<?php echo $screen['bp'] === 'desktop' ? ' is-active' : ''; ?>" data-bp="<?php echo esc_attr($screen['bp']); ?>" type="button" title="<?php echo esc_attr(trim($screen['label'] . '. ' . $screen['size'], '. ')); ?>">
+                                <span class="dashicons <?php echo esc_attr($screen['icon']); ?>"></span> <span class="bnp-fmp-bp-name"><?php echo esc_html($screen['label']); ?></span>
                             </button>
-                            <button class="bnp-fmp-bp-tab" data-bp="tablet" type="button">
-                                <span class="dashicons dashicons-tablet"></span> Tablet
-                            </button>
-                            <button class="bnp-fmp-bp-tab" data-bp="mobile" type="button">
-                                <span class="dashicons dashicons-smartphone"></span> Mobile
-                            </button>
+                            <?php endforeach; ?>
                         </div>
                         <?php
-                        // units: first entry is the default unit; '' = unitless (for line-height)
+                        // units: first entry is the default unit; '' = unitless (for line-height); none for weight
                         $bp_field_cfg = [
                             'size'           => ['label' => 'Size',           'min' => 8,   'max' => 120, 'step' => 1,    'units' => ['px','em','rem','vw','custom']],
+                            'weight'         => ['label' => 'Weight',         'min' => 100, 'max' => 900, 'step' => 100,  'units' => []],
                             'line_height'    => ['label' => 'Line height',    'min' => 0.5, 'max' => 4,   'step' => 0.05, 'units' => ['','px','em','rem','custom']],
                             'letter_spacing' => ['label' => 'Letter spacing', 'min' => -5,  'max' => 20,  'step' => 0.1,  'units' => ['px','em','rem','custom']],
                             'word_spacing'   => ['label' => 'Word spacing',   'min' => -10, 'max' => 50,  'step' => 0.5,  'units' => ['px','em','rem','custom']],
                         ];
                         $unit_labels = ['' => 'unitless', 'px' => 'px', 'em' => 'em', 'rem' => 'rem', 'vw' => 'vw', 'custom' => 'custom'];
                         ?>
-                        <?php foreach (['desktop' => 'desk', 'tablet' => 'tab', 'mobile' => 'mob'] as $bp => $bpcls): ?>
-                        <div class="bnp-fmp-bp-panel bnp-fmp-bp-panel--<?php echo esc_attr($bpcls); ?>" data-bp="<?php echo esc_attr($bp); ?>" <?php echo $bp !== 'desktop' ? 'style="display:none;"' : ''; ?>>
+                        <?php foreach ($screens as $screen): $bp = $screen['bp']; ?>
+                        <div class="bnp-fmp-bp-panel bnp-fmp-bp-panel--<?php echo esc_attr($screen['cls']); ?>" data-bp="<?php echo esc_attr($bp); ?>" <?php echo $bp !== 'desktop' ? 'style="display:none;"' : ''; ?>>
                             <?php foreach ($bp_field_cfg as $field => $cfg): ?>
                             <div class="bnp-fmp-row">
                                 <label class="bnp-fmp-row-label"><?php echo esc_html($cfg['label']); ?></label>
                                 <input type="text" class="bnp-fmp-input bnp-fmp-bp-input"
                                        data-bp="<?php echo esc_attr($bp); ?>"
                                        data-field="<?php echo esc_attr($field); ?>"
+                                       aria-label="<?php echo esc_attr($cfg['label'] . ', ' . strtolower($screen['label'])); ?>"
                                        placeholder="—" spellcheck="false">
+                                <?php if ($cfg['units']): ?>
                                 <select class="bnp-fmp-unit"
                                         data-bp="<?php echo esc_attr($bp); ?>"
                                         data-field="<?php echo esc_attr($field); ?>"
@@ -500,6 +502,11 @@ function binaryplane_gm_render_page() {
                                     <option value="<?php echo esc_attr($u); ?>"><?php echo esc_html($unit_labels[$u] ?? $u); ?></option>
                                     <?php endforeach; ?>
                                 </select>
+                                <?php endif; ?>
+                                <?php if ($field === 'weight'): // one notch per weight the font has, filled in by the script ?>
+                                <div class="bnp-ticker" data-bp="<?php echo esc_attr($bp); ?>" role="slider" tabindex="0" aria-label="<?php echo esc_attr('Weight, ' . strtolower($screen['label'])); ?>"></div>
+                                <p class="bnp-hint bnp-ticker-note" role="status"></p>
+                                <?php else: ?>
                                 <input type="range" class="bnp-fmp-slider"
                                        data-bp="<?php echo esc_attr($bp); ?>"
                                        data-field="<?php echo esc_attr($field); ?>"
@@ -507,6 +514,7 @@ function binaryplane_gm_render_page() {
                                        max="<?php echo esc_attr($cfg['max']); ?>"
                                        step="<?php echo esc_attr($cfg['step']); ?>"
                                        value="<?php echo esc_attr($cfg['min']); ?>">
+                                <?php endif; ?>
                             </div>
                             <?php endforeach; ?>
                         </div>

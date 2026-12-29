@@ -226,8 +226,8 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
    Line icons drawn over WordPress's own icon names, so markup and other plugins' menu items stay as they are.
    A name that is not in this list keeps the WordPress icon. The Find & Replace add-on's screen uses these too. */
 .bnp-ui .dashicons:is(
-    .dashicons-download, .dashicons-upload, .dashicons-database-export, .dashicons-media-spreadsheet,
-    .dashicons-media-code, .dashicons-desktop, .dashicons-tablet, .dashicons-smartphone, .dashicons-plus-alt2,
+    .dashicons-download, .dashicons-upload,
+    .dashicons-media-code, .dashicons-desktop, .dashicons-laptop, .dashicons-slides, .dashicons-tablet, .dashicons-smartphone, .dashicons-plus-alt2,
     .dashicons-minus, .dashicons-yes, .dashicons-no-alt, .dashicons-admin-page, .dashicons-clipboard,
     .dashicons-trash, .dashicons-editor-textcolor, .dashicons-color-picker, .dashicons-admin-appearance,
     .dashicons-admin-plugins, .dashicons-update, .dashicons-search, .dashicons-external, .dashicons-undo,
@@ -244,11 +244,12 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
 
 .bnp-ui .dashicons-download { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14'/%3E%3C/svg%3E"); }
 .bnp-ui .dashicons-upload { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 15V4M7.5 8.5 12 4l4.5 4.5M5 19.5h14'/%3E%3C/svg%3E"); }
-.bnp-ui .dashicons-database-export { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3.5 3.5 8l8.5 4.5L20.5 8ZM3.5 12l8.5 4.5 8.5-4.5M3.5 16l8.5 4.5 8.5-4.5'/%3E%3C/svg%3E"); }
-.bnp-ui .dashicons-media-spreadsheet { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='4.5' width='16' height='15' rx='2.5'/%3E%3Cpath d='M4 9.5h16M4 14.5h16M10 9.5v10'/%3E%3C/svg%3E"); }
 .bnp-ui .dashicons-media-code { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m8.5 7-5 5 5 5M15.5 7l5 5-5 5'/%3E%3C/svg%3E"); }
 .bnp-ui .dashicons-desktop { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4.5' width='18' height='12' rx='2.5'/%3E%3Cpath d='M12 16.5V20M8.5 20h7'/%3E%3C/svg%3E"); }
 .bnp-ui .dashicons-tablet { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='3' width='14' height='18' rx='2.5'/%3E%3Cpath d='M11 17.5h2'/%3E%3C/svg%3E"); }
+.bnp-ui .dashicons-laptop { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4.5' y='5' width='15' height='10.5' rx='2'/%3E%3Cpath d='M2.5 19h19'/%3E%3C/svg%3E"); }
+.bnp-ui .dashicons-slides { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='1.5' y='5.5' width='21' height='10.5' rx='2.5'/%3E%3Cpath d='M12 16v3.5M8.5 19.5h7'/%3E%3C/svg%3E"); }
+.bnp-ui .bnp-turned { transform: rotate(-90deg); } /* tablet and mobile held sideways */
 .bnp-ui .dashicons-smartphone { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='7' y='3' width='10' height='18' rx='2.5'/%3E%3Cpath d='M11 17.5h2'/%3E%3C/svg%3E"); }
 .bnp-ui .dashicons-plus-alt2 { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E"); }
 .bnp-ui .dashicons-minus { --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='1.85' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12h14'/%3E%3C/svg%3E"); }
@@ -354,35 +355,35 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
 #bnp-bulk-count { font-size: 14px; font-weight: 600; }
 .bnp-bulk-actions { display: flex; gap: 8px; }
 
-/* Which screen sizes to show: separate on/off buttons, each with its own tick */
-.bnp-columns { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.bnp-columns-label { margin-right: 4px; font-size: 12px; color: var(--muted); }
+/* Which columns to show: one quiet button, marked only while a screen is hidden */
+.bnp-ui .bnp-show .bnp-btn { min-height: 34px; padding: 0 12px 0 15px; font-size: 13px; }
+.bnp-ui #bnp-show-btn.has-hidden::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.bnp-ui .bnp-show-menu { min-width: 204px; }
 
 .bnp-ui .bnp-so-check {
-    display: inline-flex;
+    display: flex;
     align-items: center;
-    gap: 8px;
-    min-height: 32px;
+    gap: 9px;
+    min-height: 36px;
     box-sizing: border-box;
-    padding: 0 13px 0 9px;
-    border: 1px dashed var(--line-strong);
-    border-radius: 999px;
-    font-size: 13px;
+    padding: 0 10px;
+    border-radius: 9px;
+    font-size: 13.5px;
     font-weight: 500;
     line-height: 1.4;
-    color: var(--muted);
+    color: var(--ink);
+    white-space: nowrap;
     cursor: pointer;
     user-select: none;
-    transition: background .18s var(--ease), border-color .18s var(--ease), color .18s var(--ease), transform .1s var(--ease);
+    transition: background .18s var(--ease), color .18s var(--ease);
 }
 
-.bnp-ui .bnp-so-check:hover { border-color: var(--accent); color: var(--ink); }
-.bnp-ui .bnp-so-check:active { transform: scale(.97); }
-.bnp-ui .bnp-so-check:has(:checked) { border-style: solid; border-color: var(--line-strong); background: var(--track); color: var(--ink); }
-.bnp-ui .bnp-so-check:has(:checked):hover { border-color: var(--accent); }
-.bnp-ui .bnp-so-check:has(:focus-visible) { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-muted); }
-
-.bnp-ui .bnp-so-check input:focus-visible { box-shadow: none !important; } /* the button around it has the ring */
+.bnp-ui .bnp-so-check .dashicons { width: 16px; height: 16px; color: var(--muted); }
+.bnp-ui .bnp-so-check input[type="checkbox"] { flex: none; margin: 0 3px 0 0; }
+.bnp-ui .bnp-so-check:hover { background: var(--track); }
+.bnp-ui .bnp-so-check:has(:focus-visible) { box-shadow: 0 0 0 1.5px var(--accent); }
+.bnp-ui .bnp-show-menu hr { height: 1px; margin: 6px -6px; border: 0; background: var(--line); }
+.bnp-ui .bnp-so-check input:focus-visible { box-shadow: none !important; } /* the row around it has the ring */
 
 /* ── Table ── */
 .bnp-ui .bnp-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 13px; }
@@ -403,6 +404,9 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
     vertical-align: bottom;
     color: var(--muted);
 }
+
+/* Short values stand centered under their heading; names, IDs and families start at the left */
+.bnp-ui.bnp-wrap .bnp-table.bnp-globals :is(.bnp-th, .bnp-th-flat, .bnp-th-weight, [class*="bnp-td-"], .col-weight, td:has(> .bnp-select-trigger)) { text-align: center; }
 
 /* Registered as a color so that the browser can fade it */
 @property --tint { syntax: "<color>"; inherits: false; initial-value: transparent; }
@@ -442,8 +446,8 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
     animation: bnp-fade-in .25s var(--glide) backwards;
 }
 .bnp-globals td.is-invalid::before { background: var(--error-soft); }
-.bnp-globals :is(.bnp-td-desk:not(.bnp-td-desk + .bnp-td-desk), .bnp-td-tab:not(.bnp-td-tab + .bnp-td-tab), .bnp-td-mob:not(.bnp-td-mob + .bnp-td-mob)) { --line-left: 0; }
-.bnp-globals :is(td:last-child, .col-preview + .col-name, td:not(.bnp-td-desk):has(+ .bnp-td-desk), .bnp-td-desk:has(+ .bnp-td-tab), .bnp-td-tab:has(+ .bnp-td-mob)) { --line-right: 0; }
+.bnp-globals td.bnp-first { --line-left: 0; }
+.bnp-globals :is(td.bnp-last, td:last-child, .col-preview + .col-name, td:not(.bnp-last):has(+ .bnp-first)) { --line-right: 0; }
 
 /* Being deleted: the row pulses and its checkbox turns into a small spinner */
 .bnp-globals tr.bnp-deleting { pointer-events: none; }
@@ -452,27 +456,15 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
 .bnp-ui.bnp-wrap .bnp-globals tr.bnp-deleting .bnp-row-check { appearance: none; border: 2px solid rgba(194, 48, 48, .25); border-top-color: var(--error); border-radius: 50%; background: none; box-shadow: none; opacity: 1; animation: bnp-spin .7s linear infinite; }
 .bnp-ui.bnp-wrap .bnp-globals tr.bnp-deleting .bnp-row-check::before { content: none; }
 
-/* Pointing at a column button shows which columns it means */
-.bnp-ui.bnp-wrap .bnp-list:has(.bnp-so-check:hover #bnp-so-desk) .bnp-table.bnp-globals tbody .bnp-td-desk,
-.bnp-ui.bnp-wrap .bnp-list:has(.bnp-so-check:hover #bnp-so-tab) .bnp-table.bnp-globals tbody .bnp-td-tab,
-.bnp-ui.bnp-wrap .bnp-list:has(.bnp-so-check:hover #bnp-so-mob) .bnp-table.bnp-globals tbody .bnp-td-mob { --tint: rgba(20, 20, 20, .06); }
-
-/* Desktop, tablet and mobile: one band of warm grey each, with a line between them */
-.bnp-ui.bnp-wrap .bnp-table.bnp-globals tbody :is(.bnp-td-desk, .bnp-td-mob) { --cell: var(--surface-2); }
-.bnp-ui.bnp-wrap .bnp-table.bnp-globals :is(.bnp-th-desk, .bnp-th-mob) { background: var(--track); }
-.bnp-ui.bnp-wrap .bnp-table.bnp-globals .bnp-th-tab { background: var(--surface-2); }
+/* Each screen is a band of warm grey with a line before it. The script gives --band in turn to the screens that
+   show, and --lit to the one that is pointed at in the Show menu. */
+.bnp-ui.bnp-wrap .bnp-table.bnp-globals tbody [class*="bnp-td-"] { --cell: var(--band, var(--surface)); --tint: var(--lit, transparent); }
+.bnp-ui.bnp-wrap .bnp-table.bnp-globals thead [class*="bnp-th-"]:not(.bnp-th-flat, .bnp-th-weight) { background: var(--band, var(--track)); }
 .bnp-ui.bnp-wrap .bnp-table.bnp-globals th[colspan] { padding-bottom: 0; font-size: 12.5px; font-weight: 600; text-align: center; color: var(--ink); }
 .bnp-ui.bnp-wrap .bnp-table.bnp-globals tr:last-child .bnp-th { padding-top: 4px; font-size: 11.5px; }
 .bnp-globals th[colspan] .dashicons { width: 16px; height: 16px; margin-right: 6px; font-size: 16px; vertical-align: -3px; color: var(--muted); }
 
-.bnp-ui.bnp-wrap .bnp-table.bnp-globals :is(
-    .bnp-th-desk:not(.bnp-th-desk + .bnp-th-desk), .bnp-th-tab:not(.bnp-th-tab + .bnp-th-tab), .bnp-th-mob:not(.bnp-th-mob + .bnp-th-mob),
-    .bnp-td-desk:not(.bnp-td-desk + .bnp-td-desk), .bnp-td-tab:not(.bnp-td-tab + .bnp-td-tab), .bnp-td-mob:not(.bnp-td-mob + .bnp-td-mob)
-) { border-left: 1px solid var(--line-strong); padding-left: 14px; }
-
-.bnp-hide-desk :is(.bnp-th-desk, .bnp-td-desk),
-.bnp-hide-tab :is(.bnp-th-tab, .bnp-td-tab),
-.bnp-hide-mob :is(.bnp-th-mob, .bnp-td-mob) { display: none; }
+.bnp-ui.bnp-wrap .bnp-table.bnp-globals .bnp-first { border-left: 1px solid var(--line-strong); padding-left: 14px; }
 
 /* Tick box, preview and name stay in view while the values scroll sideways */
 .bnp-ui.bnp-wrap .bnp-table.bnp-globals :is(.col-check, .col-preview, .col-name) { position: sticky; z-index: 2; }
@@ -515,6 +507,17 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
     cursor: text;
     transition: background .15s var(--ease), box-shadow .15s var(--ease);
 }
+
+/* A weight of its own for tablet or mobile: an icon beside the weight. The value is its text, read by the script */
+.bnp-ui .bnp-globals .col-weight { position: relative; }
+.bnp-owns { position: absolute; top: calc(50% - 11px); left: calc(50% + 17px); display: inline-flex; }
+.bnp-ui .bnp-own { flex: none; width: 20px; height: 22px; margin: 0; padding: 0; border-radius: 6px; color: var(--muted); font-size: 0; line-height: 0; cursor: pointer; transition: background .15s var(--ease), color .15s var(--ease); }
+.bnp-ui .bnp-own.bnp-val-empty { display: none; }
+.bnp-ui td.is-invalid .bnp-own { color: var(--error); }
+.bnp-ui .bnp-own:hover, .bnp-ui .bnp-own:focus-visible { background: var(--accent-soft); color: var(--accent-text); outline: none; }
+/* Room for two icons, or for all six, so that the number stays centered */
+.bnp-globals:has(.bnp-own:not(.bnp-val-empty)) .bnp-th-weight { min-width: 104px; }
+.bnp-globals:has(.bnp-own:not(.bnp-val-empty) ~ .bnp-own:not(.bnp-val-empty) ~ .bnp-own:not(.bnp-val-empty)) .bnp-th-weight { min-width: 264px; }
 
 .bnp-globals [contenteditable="true"]:hover { box-shadow: 0 0 0 1px var(--line-strong); }
 .bnp-globals [contenteditable="true"]:focus { background: var(--surface); box-shadow: 0 0 0 1.5px var(--accent), 0 0 0 5px var(--accent-muted); }
@@ -649,9 +652,16 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
 
 .bnp-ui .bnp-dropdown-menu { display: none; position: absolute; top: calc(100% + 6px); right: 0; z-index: 9999; min-width: 170px; padding: 6px; }
 .bnp-dropdown-wrap.is-open .bnp-dropdown-menu { display: block; }
+.bnp-ui .bnp-export-menu { min-width: 272px; padding: 12px; white-space: nowrap; }
+.bnp-export-row { display: flex; align-items: center; gap: 6px; padding: 4px 0; }
+.bnp-export-what { flex: 1; padding: 0 16px 0 6px; font-size: 13.5px; font-weight: 500; color: var(--ink); }
+.bnp-ui .bnp-export-row .bnp-btn { min-height: 30px; padding: 0 13px; font-size: 12.5px; }
+.bnp-ui .bnp-export-row--both { gap: 8px; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.bnp-ui .bnp-export-row--both .bnp-btn { flex: 1; justify-content: center; }
+.bnp-ui .bnp-export-menu .bnp-export-unsaved { margin: 8px 0 0; padding: 0 6px; color: var(--accent-text); white-space: normal; }
 .bnp-dropdown-wrap.is-open .bnp-chevron { transform: rotate(180deg); }
 
-.bnp-ui :is(.bnp-dropdown-item, .bnp-ctx-item, .bnp-sd-item) {
+.bnp-ui :is(.bnp-ctx-item, .bnp-sd-item) {
     display: flex;
     align-items: center;
     gap: 10px;
@@ -667,8 +677,8 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
     transition: background .15s var(--ease);
 }
 
-.bnp-ui :is(.bnp-dropdown-item, .bnp-ctx-item, .bnp-sd-item):hover { background: var(--hover); color: var(--ink); }
-.bnp-ui :is(.bnp-dropdown-item, .bnp-ctx-item) .dashicons { flex: none; width: 16px; height: 16px; font-size: 16px; color: var(--muted); }
+.bnp-ui :is(.bnp-ctx-item, .bnp-sd-item):hover { background: var(--hover); color: var(--ink); }
+.bnp-ui :is(.bnp-ctx-item) .dashicons { flex: none; width: 16px; height: 16px; font-size: 16px; color: var(--muted); }
 .bnp-ui .bnp-sd-item.is-active { background: var(--accent-soft); color: var(--accent-text); }
 
 .bnp-ui.bnp-ctx-menu { position: fixed; z-index: 999999; min-width: 210px; padding: 6px; }
@@ -706,6 +716,7 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
 .bnp-ui .bnp-fd-item { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 9px; font-size: 14px; color: var(--ink); cursor: pointer; transition: background .15s var(--ease); }
 .bnp-ui .bnp-fd-item:hover { background: var(--hover); }
 .bnp-ui .bnp-fd-item.is-active { background: var(--accent-soft); color: var(--accent-text); }
+.bnp-ui :is(.bnp-fd-item, .bnp-fmp-fl-item, .bnp-sd-item).is-marked { background: var(--hover); box-shadow: inset 0 0 0 1.5px var(--accent); } /* what Enter takes */
 .bnp-fd-preview { min-width: 28px; font-size: 18px; line-height: 1; }
 .bnp-fd-name { font-size: 13.5px; }
 .bnp-fd-empty { padding: 12px; font-size: 13px; text-align: center; color: var(--muted); }
@@ -759,6 +770,10 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
 .bnp-ui :is(.bnp-fmp-slider, .bnp-cp-alpha):is(:active, :focus-visible)::-webkit-slider-thumb { background: var(--accent); }
 .bnp-ui :is(.bnp-fmp-slider, .bnp-cp-alpha):is(:active, :focus-visible)::-moz-range-thumb { background: var(--accent); }
 .bnp-ui :is(.bnp-fmp-slider, .bnp-cp-alpha):focus-visible { outline: none; }
+/* Not set here: stands where the bigger screen puts it */
+.bnp-ui .bnp-fmp-slider.is-inherited { background: var(--line-strong); }
+.bnp-ui .bnp-fmp-slider.is-inherited:not(:active, :focus-visible)::-webkit-slider-thumb { background: var(--surface); box-shadow: 0 0 0 1px var(--muted); }
+.bnp-ui .bnp-fmp-slider.is-inherited:not(:active, :focus-visible)::-moz-range-thumb { background: var(--surface); box-shadow: 0 0 0 1px var(--muted); }
 
 /* ── Color picker ── */
 .bnp-ui.bnp-color-popover { position: absolute; z-index: 99999; width: 280px; padding: 16px; }
@@ -865,14 +880,52 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
 .bnp-ui :is(.bnp-fmp-pill, .bnp-fmp-bp-tab).is-active { color: var(--ink); }
 .bnp-fmp-bp-tab .dashicons { flex: none; width: 15px; height: 15px; font-size: 15px; }
 .bnp-fmp-bp-tabs { margin-bottom: 7px; }
+.bnp-fmp-bp-tabs.is-many .bnp-fmp-bp-tab:not(.is-active) .bnp-fmp-bp-name { display: none; } /* icons, and the name of the open one */
 
 /* Label, number, unit, slider. Values a slider cannot show get its room instead. */
 .bnp-fmp-row { display: grid; grid-template-columns: 92px 54px 88px 1fr; align-items: center; gap: 8px; margin-bottom: 8px; }
 .bnp-fmp-row:last-child { margin-bottom: 0; }
 .bnp-fmp-row:has(.bnp-fmp-slider:disabled) { grid-template-columns: 92px 1fr 88px; }
 .bnp-fmp-row .bnp-fmp-slider:disabled { display: none; }
-.bnp-fmp-row--weight { grid-template-columns: 58px 1fr; gap: 14px; }
+
+/* Weight: the same slider as the others, with a dot for each weight the font has. The handle snaps from dot to dot
+   with the tabs' motion. --at is the dot it stands on, --pull how far it leans towards the pointer */
+.bnp-ui .bnp-ticker { --at: 50%; --pull: 0px; position: relative; grid-column: 3 / -1; display: flex; align-items: center; height: 28px; outline: none; cursor: pointer; touch-action: none; user-select: none; }
+.bnp-ui .bnp-ticker::before,
+.bnp-ui .bnp-ticker::after { content: ""; position: absolute; left: 0; top: calc(50% - 2px); width: 100%; height: 4px; border-radius: 2px; background: var(--line-strong); }
+.bnp-ui .bnp-ticker::after { width: var(--at); background: var(--ink); transition: width .38s var(--spring), background .2s var(--ease); }
+.bnp-tick { position: relative; z-index: 1; flex: 1 1 0; display: flex; align-items: center; justify-content: center; height: 100%; }
+.bnp-tick i { width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); transition: transform .3s var(--spring), background .2s var(--ease); }
+.bnp-tick.is-below i { background: var(--ink); }
+.bnp-tick:hover i { transform: scale(1.35); }
+
+.bnp-ticker-grip { position: absolute; z-index: 2; top: calc(50% - 8px); left: var(--at); width: 16px; height: 16px; box-sizing: border-box; margin-left: -8px; border: 2px solid var(--surface); border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 1px var(--line-strong); cursor: grab; transform: translateX(var(--pull)); transition: left .38s var(--spring), transform .18s var(--spring), background .2s var(--ease), box-shadow .2s var(--ease); }
+.bnp-ui .bnp-ticker.is-held, .bnp-ticker.is-held .bnp-ticker-grip { cursor: grabbing; }
+.bnp-ticker.is-held .bnp-ticker-grip { background: var(--accent); box-shadow: 0 0 0 1px var(--line-strong), 0 0 0 5px var(--accent-muted); transform: translateX(var(--pull)) scale(1.2); }
+.bnp-ticker:focus-visible .bnp-ticker-grip { background: var(--accent); }
+/* Not set here, so it stands where the bigger screen puts it */
+.bnp-ui .bnp-ticker.is-inherited::after, .bnp-ticker.is-inherited .bnp-tick.is-below i { background: var(--line-strong); }
+.bnp-ticker.is-inherited:not(.is-held, :focus-visible) .bnp-ticker-grip { background: var(--surface); box-shadow: 0 0 0 1px var(--muted); }
+
+.bnp-ticker-tip { position: absolute; bottom: calc(100% + 5px); left: 0; z-index: 5; display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px 4px 4px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-pop); color: var(--ink); font-size: 12px; font-weight: 600; line-height: 1.2; white-space: nowrap; pointer-events: none; opacity: 0; transform: translateX(-50%) translateY(6px) scale(.94); transition: left .38s var(--spring), opacity .24s var(--ease), transform .38s var(--spring); }
+.bnp-ticker.has-tip .bnp-ticker-tip { opacity: 1; transform: translateX(-50%); }
+.bnp-ticker-tip b { padding: 3px 7px; border-radius: 999px; background: var(--accent-hover); color: #fff; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.bnp-ticker-tip > span { animation: bnp-text-in .3s var(--spring); }
+
+.bnp-ui .bnp-ticker-note { grid-column: 3 / -1; margin: -2px 0 2px; }
+.bnp-ticker-note:empty { display: none; }
+
+/* Empty cells show the value that comes from the bigger screen. Long ones are cut, so that they add no width */
+.bnp-globals [contenteditable="true"].bnp-val-empty[data-from]:not(:focus) { font-size: 0; }
+.bnp-globals [contenteditable="true"].bnp-val-empty[data-from]::after { content: attr(data-from); display: inline-block; max-width: 52px; overflow: hidden; text-overflow: ellipsis; font-size: 13px; line-height: 18px; vertical-align: middle; pointer-events: none; }
+
+/* Under a weight cell in the table */
+.bnp-ui.bnp-weight-pop { position: fixed; z-index: 9990; box-sizing: border-box; width: 232px; padding: 5px 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); box-shadow: var(--shadow-pop); transform-origin: top; animation: bnp-menu-in .24s var(--glide); }
+.bnp-weight-pop .bnp-ticker-tip { top: calc(100% + 10px); bottom: auto; }
+.bnp-ui.bnp-weight-pop .bnp-ticker-note { margin: 0 0 5px; font-size: 12px; text-align: center; }
 .bnp-fmp-row-label { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.bnp-fmp-row-label[data-from] { line-height: 1.25; }
+.bnp-fmp-row-label[data-from]::after { content: attr(data-from); display: block; overflow: hidden; text-overflow: ellipsis; font-size: 11px; opacity: .8; animation: bnp-text-in .24s var(--glide); }
 .bnp-ui .bnp-fmp-row .bnp-fmp-input { padding: 0 10px; }
 
 /* Values on the site now */
@@ -1052,10 +1105,12 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
     .bnp-bar { grid-template-columns: minmax(0, 1fr); padding: 14px 16px 10px; }
     .bnp-tabs { grid-row: auto; }
     .bnp-main { padding: 16px 16px 110px; }
+    .bnp-actions { position: relative; }
+    .bnp-dropdown-wrap { position: static; } /* the menu starts at the left edge, below all buttons */
     .bnp-dropdown-wrap .bnp-dropdown-menu { right: auto; left: 0; }
     .bnp-list-top > *, .bnp-table-footer { padding-inline: 16px; }
-    .bnp-columns { width: 100%; }
-    .bnp-ui .bnp-so-check { min-height: 38px; }
+    .bnp-ui .bnp-show { position: relative; }
+    .bnp-ui .bnp-so-check { min-height: 42px; }
 
     /* Only the name has room to stay in view */
     .bnp-ui.bnp-wrap .bnp-table.bnp-globals :is(.col-check, .col-preview) { position: static; }
@@ -1089,12 +1144,12 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
 .bnp-ui .bnp-fmp-family-list { transform-origin: top left; animation: bnp-menu-in .24s var(--glide) backwards; }
 .bnp-dropdown-wrap.is-open .bnp-dropdown-menu { transform-origin: top right; }
 
-.bnp-ui :is(.bnp-dropdown-item, .bnp-ctx-item, .bnp-sd-item) { animation: bnp-text-in .24s var(--glide) calc(var(--turn, 5) * 28ms) backwards; }
-.bnp-ui :is(.bnp-dropdown-item, .bnp-ctx-item, .bnp-sd-item):nth-child(1) { --turn: 0; }
-.bnp-ui :is(.bnp-dropdown-item, .bnp-ctx-item, .bnp-sd-item):nth-child(2) { --turn: 1; }
-.bnp-ui :is(.bnp-dropdown-item, .bnp-ctx-item, .bnp-sd-item):nth-child(3) { --turn: 2; }
-.bnp-ui :is(.bnp-dropdown-item, .bnp-ctx-item, .bnp-sd-item):nth-child(4) { --turn: 3; }
-.bnp-ui :is(.bnp-dropdown-item, .bnp-ctx-item, .bnp-sd-item):nth-child(5) { --turn: 4; }
+.bnp-ui :is(.bnp-export-row, .bnp-so-check, .bnp-ctx-item, .bnp-sd-item) { animation: bnp-text-in .24s var(--glide) calc(var(--turn, 5) * 28ms) backwards; }
+.bnp-ui :is(.bnp-export-row, .bnp-so-check, .bnp-ctx-item, .bnp-sd-item):nth-child(1) { --turn: 0; }
+.bnp-ui :is(.bnp-export-row, .bnp-so-check, .bnp-ctx-item, .bnp-sd-item):nth-child(2) { --turn: 1; }
+.bnp-ui :is(.bnp-export-row, .bnp-so-check, .bnp-ctx-item, .bnp-sd-item):nth-child(3) { --turn: 2; }
+.bnp-ui :is(.bnp-export-row, .bnp-so-check, .bnp-ctx-item, .bnp-sd-item):nth-child(4) { --turn: 3; }
+.bnp-ui :is(.bnp-export-row, .bnp-so-check, .bnp-ctx-item, .bnp-sd-item):nth-child(5) { --turn: 4; }
 
 /* The font window's screen sizes, and the save bar's messages */
 .bnp-fmp-bp-panel { animation: bnp-text-in .26s var(--glide) backwards; }
@@ -1113,7 +1168,7 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
 .bnp-ui .bnp-btn .dashicons { transition: transform .26s var(--glide); }
 .bnp-ui .bnp-btn:hover .dashicons-plus-alt2,
 .bnp-ui .bnp-btn:hover .dashicons-no-alt { transform: rotate(90deg); }
-.bnp-ui .bnp-btn:hover :is(.dashicons-download, .dashicons-database-export) { transform: translateY(1.5px); }
+.bnp-ui .bnp-btn:hover .dashicons-download { transform: translateY(1.5px); }
 .bnp-ui .bnp-btn:hover .dashicons-upload { transform: translateY(-1.5px); }
 .bnp-ui .bnp-btn:hover :is(.dashicons-undo, .dashicons-backup) { transform: rotate(-24deg); }
 .bnp-ui .bnp-btn:hover .dashicons-redo { transform: rotate(24deg); }
