@@ -652,6 +652,11 @@ td.is-dirty [contenteditable="true"] { box-shadow: 0 0 0 1.5px var(--bnp-dirty-b
 }
 td.is-dirty .bnp-select-trigger { box-shadow: 0 0 0 1.5px var(--bnp-dirty-border); }
 
+/* Value the server refused because it is not valid CSS */
+td.is-invalid { background: #fcf0f1 !important; }
+td.is-invalid [contenteditable="true"] { box-shadow: 0 0 0 1.5px #d63638; }
+.bnp-row-check:disabled { opacity: .35; cursor: not-allowed; }
+
 /* ── Export-all dropdown ── */
 .bnp-dropdown-wrap { position: relative; }
 .bnp-dropdown-menu {

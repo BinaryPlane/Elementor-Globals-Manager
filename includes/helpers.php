@@ -1,46 +1,104 @@
 <?php
 if (!defined('ABSPATH')) exit;
 
-function bnp_format_value($value) {
+/** The four parts of the kit this plugin edits. Everything else in the kit is left alone. */
+const BINARYPLANE_GM_FONT_GROUPS  = ['system_typography', 'custom_typography'];
+const BINARYPLANE_GM_COLOR_GROUPS = ['system_colors', 'custom_colors'];
+
+/** Elementor's optional breakpoints. Not shown in the table, but exported and imported. */
+const BINARYPLANE_GM_EXTRA_BREAKPOINTS = ['widescreen', 'laptop', 'tablet_extra', 'mobile_extra'];
+
+function binaryplane_gm_elementor_ready() {
+    return class_exists('\Elementor\Plugin') && !empty(\Elementor\Plugin::$instance->documents);
+}
+
+/**
+ * Turn a stored value into what the user sees, e.g. ['size' => 16, 'unit' => 'px'] → "16px".
+ * Elementor's "custom" unit means the size already holds the full CSS value.
+ */
+function binaryplane_gm_format_value($value) {
     if (is_array($value)) {
         $size = $value['size'] ?? '';
         $unit = $value['unit'] ?? '';
-        if ($size === '' || $size === null) return '—';
-        return $size . $unit;
+        if ($size === '' || $size === null || is_array($size)) return '—';
+        return $size . ($unit === 'custom' ? '' : $unit);
     }
     return ($value !== '' && $value !== null) ? $value : '—';
 }
 
-function bnp_get_kit_id() {
-    return (int) get_option('elementor_active_kit');
+/** ID of the active kit, or 0 when Elementor is off or the kit is missing or trashed. */
+function binaryplane_gm_get_kit_id() {
+    if (!binaryplane_gm_elementor_ready()) return 0;
+
+    $kit_id = (int) get_option('elementor_active_kit');
+    $post   = $kit_id ? get_post($kit_id) : null;
+    if (!$post || $post->post_type !== 'elementor_library' || $post->post_status === 'trash') return 0;
+
+    return $kit_id;
 }
 
-function bnp_get_kit_settings() {
-    $kit_id = bnp_get_kit_id();
+/**
+ * Kit settings, including Elementor's default styles where the site has never saved its own.
+ */
+function binaryplane_gm_get_kit_settings() {
+    $kit_id = binaryplane_gm_get_kit_id();
     if (!$kit_id) return [];
-    return get_post_meta($kit_id, '_elementor_page_settings', true) ?: [];
+    return binaryplane_gm_with_defaults(binaryplane_gm_read_settings($kit_id), $kit_id);
 }
 
-function bnp_get_fonts($settings) {
-    return array_merge(
-        $settings['system_typography'] ?? [],
-        $settings['custom_typography'] ?? []
-    );
+function binaryplane_gm_read_settings($post_id) {
+    $settings = get_metadata('post', $post_id, '_elementor_page_settings', true);
+    return is_array($settings) ? $settings : [];
 }
 
-function bnp_get_colors($settings) {
-    return array_merge(
-        $settings['system_colors'] ?? [],
-        $settings['custom_colors'] ?? []
-    );
+function binaryplane_gm_with_defaults(array $settings, $kit_id) {
+    $kit = null;
+    foreach (['system_typography', 'system_colors'] as $group) {
+        if (isset($settings[$group])) continue;
+        $kit      = $kit ?: \Elementor\Plugin::$instance->documents->get($kit_id);
+        $defaults = $kit ? $kit->get_settings($group) : [];
+        if (is_array($defaults) && $defaults) $settings[$group] = $defaults;
+    }
+    return $settings;
+}
+
+function binaryplane_gm_get_items($settings, array $groups) {
+    $items = [];
+    foreach ($groups as $group) {
+        foreach ((array) ($settings[$group] ?? []) as $item) {
+            if (is_array($item)) $items[] = $item;
+        }
+    }
+    return $items;
+}
+
+function binaryplane_gm_get_fonts($settings) {
+    return binaryplane_gm_get_items($settings, BINARYPLANE_GM_FONT_GROUPS);
+}
+
+function binaryplane_gm_get_colors($settings) {
+    return binaryplane_gm_get_items($settings, BINARYPLANE_GM_COLOR_GROUPS);
+}
+
+/** Run $callback on the item with this ID. Returns whether one was found. */
+function binaryplane_gm_edit_item(array &$settings, array $groups, $id, callable $callback) {
+    $found = false;
+    foreach ($groups as $group) {
+        if (empty($settings[$group]) || !is_array($settings[$group])) continue;
+        foreach ($settings[$group] as &$item) {
+            if (!is_array($item) || (string) ($item['_id'] ?? '') !== $id) continue;
+            $callback($item);
+            $found = true;
+        }
+        unset($item);
+    }
+    return $found;
 }
 
 /**
  * Map our internal field name + breakpoint to the Elementor meta key.
  */
-function bnp_get_elementor_key($field, $bp) {
-    $bp_suffix = ($bp === '' || $bp === 'desktop') ? '' : '_' . $bp;
-
+function binaryplane_gm_get_elementor_key($field, $bp) {
     $map = [
         'size'           => 'typography_font_size',
         'weight'         => 'typography_font_weight',
@@ -57,76 +115,149 @@ function bnp_get_elementor_key($field, $bp) {
     if (!$base) return '';
 
     // These fields have no breakpoint variants in Elementor
-    $flat_fields = ['family', 'style', 'transform', 'decoration'];
-    if (in_array($field, $flat_fields, true)) return $base;
+    if (in_array($field, ['family', 'style', 'transform', 'decoration'], true)) return $base;
+    if ($bp === '' || $bp === 'desktop') return $base;
+    if (!in_array($bp, array_merge(['tablet', 'mobile'], BINARYPLANE_GM_EXTRA_BREAKPOINTS), true)) return '';
 
-    return $base . $bp_suffix;
+    return $base . '_' . $bp;
+}
+
+/**
+ * Change the active kit the way Elementor does — mirrors Kit::add_repeater_row().
+ *
+ * $change receives the settings by reference and may return a WP_Error to cancel. It runs once
+ * on the published kit and once on the current user's autosave, if there is one, so unsaved
+ * work in Elementor's Site Settings is updated and never replaced.
+ *
+ * @return mixed Whatever $change returned for the published kit, or a WP_Error.
+ */
+function binaryplane_gm_update_kit(callable $change) {
+    $kit_id = binaryplane_gm_get_kit_id();
+    if (!$kit_id) {
+        return new WP_Error('no_kit', 'No active Elementor kit. Check that Elementor is active and has Site Settings.');
+    }
+
+    $manager = \Elementor\Core\Settings\Manager::get_settings_managers('page');
+
+    $apply = function ($post_id, array $stored) use ($change, $manager, $kit_id) {
+        $before = binaryplane_gm_with_defaults($stored, $kit_id);
+        $after  = $before;
+        $result = $change($after);
+        if (is_wp_error($result)) return $result;
+
+        // Do not write Elementor's defaults into the kit unless they were edited.
+        foreach (array_diff_key($before, $stored) as $group => $defaults) {
+            if (isset($after[$group]) && $after[$group] === $defaults) unset($after[$group]);
+        }
+
+        $manager->save_settings($after, $post_id);
+        return $result;
+    };
+
+    $result = $apply($kit_id, binaryplane_gm_read_settings($kit_id));
+    if (is_wp_error($result)) return $result;
+
+    $documents = \Elementor\Plugin::$instance->documents;
+    $kit       = $documents->get($kit_id);
+    $autosave  = $kit ? $kit->get_autosave() : null;
+    if ($autosave) {
+        $draft = binaryplane_gm_read_settings($autosave->get_id());
+        if ($draft) $apply($autosave->get_id(), $draft);
+    }
+
+    // Refresh Elementor's document cache and drop the compiled CSS
+    $documents->get($kit_id, false);
+    \Elementor\Plugin::$instance->files_manager->clear_cache();
+
+    return $result;
+}
+
+/** Text from a request or file: null when it is not plain text or a number. */
+function binaryplane_gm_text($value) {
+    if ($value === null) return '';
+    if (!is_scalar($value)) return null;
+    $value = sanitize_text_field((string) $value);
+    return $value === '—' ? '' : $value;
+}
+
+/** A CSS function call that cannot break out of its declaration, e.g. clamp(1rem, 2vw, 3rem). */
+function binaryplane_gm_is_css_function($value, $names) {
+    return preg_match('/^(?:' . $names . ')\([\w\s.,%+*\/()#-]*\)$/i', $value)
+        && substr_count($value, '(') === substr_count($value, ')');
+}
+
+/** A safe CSS color, '' for empty, or null when it is not a color. */
+function binaryplane_gm_parse_color($raw) {
+    $value = binaryplane_gm_text($raw);
+    if ($value === null || $value === '') return $value;
+
+    if (preg_match('/^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i', $value)) return $value;
+    if (preg_match('/^[a-z]+$/i', $value)) return $value; // named color
+    if (binaryplane_gm_is_css_function($value, 'rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|var')) return $value;
+
+    return null;
 }
 
 /**
  * Parse a user-typed value (e.g. "18px") back into Elementor's storage format.
- * Array fields: size, line_height, letter_spacing, word_spacing → ['size'=>n, 'unit'=>'px']
+ * Array fields: size, line_height, letter_spacing, word_spacing → ['unit'=>'px', 'size'=>n, 'sizes'=>[]]
  * String fields: weight, family, style, transform, decoration → plain string
- */
-/**
- * Save kit settings the way Elementor does — mirrors Kit::add_repeater_row().
  *
- * Key differences vs plain update_post_meta():
- *  1. Goes through PageManager::save_settings() which clears models_cache.
- *  2. Also writes to the kit autosave so the Site Settings editor picks it up.
- *  3. Forces a document-cache refresh.
- *  4. Clears the global CSS file cache.
+ * Anything Elementor has no unit for (unitless line height, clamp(), 3ch) is stored with its
+ * "custom" unit, exactly as when typed in Elementor itself. Returns null when not valid.
  */
-function bnp_save_kit_settings(array $settings, int $kit_id): void {
-    if (
-        class_exists('\Elementor\Core\Settings\Manager') &&
-        class_exists('\Elementor\Plugin') &&
-        isset(\Elementor\Plugin::$instance->documents)
-    ) {
-        $mgr = \Elementor\Core\Settings\Manager::get_settings_managers('page');
+function binaryplane_gm_parse_value($field, $raw) {
+    $value = binaryplane_gm_text($raw);
+    if ($value === null) return null;
 
-        // 1. Save to the published kit post (clears models_cache)
-        $mgr->save_settings($settings, $kit_id);
+    $native_units = [
+        'size'           => ['px', 'em', 'rem', 'vw'],
+        'line_height'    => ['px', 'em', 'rem'],
+        'letter_spacing' => ['px', 'em', 'rem'],
+        'word_spacing'   => ['px', 'em', 'rem'],
+    ];
 
-        // 2. Save to the autosave so the live editor sees the change immediately
-        $kit = \Elementor\Plugin::$instance->documents->get($kit_id);
-        if ($kit) {
-            $autosave = $kit->get_autosave();
-            if ($autosave) {
-                $mgr->save_settings($settings, $autosave->get_id());
-            }
+    if (!isset($native_units[$field])) {
+        if ($value === '') return '';
+        $keywords = [
+            'weight'     => '\d{1,4}|normal|bold|bolder|lighter',
+            'style'      => 'normal|italic|oblique',
+            'transform'  => 'none|capitalize|uppercase|lowercase',
+            'decoration' => 'none|underline|overline|line-through',
+            'family'     => '[^{}<>;"\\\\]+',
+        ];
+        $ok = isset($keywords[$field])
+            && (preg_match('/^(?:' . $keywords[$field] . ')$/iu', $value) || binaryplane_gm_is_css_function($value, 'var'));
+        return $ok ? $value : null;
+    }
+
+    $dimension = function ($size, $unit) {
+        return ['unit' => $unit, 'size' => $size, 'sizes' => []];
+    };
+
+    if ($value === '') return $dimension('', 'px');
+
+    if (preg_match('/^(-?(?:\d+(?:\.\d*)?|\.\d+))\s*([a-z]*|%)$/i', $value, $m)) {
+        $unit = strtolower($m[2]);
+        if ($unit === '') {
+            return $field === 'line_height' ? $dimension($m[1], 'custom') : $dimension((float) $m[1], 'px');
         }
-
-        // 3. Force document-cache refresh
-        \Elementor\Plugin::$instance->documents->get($kit_id, false);
-
-    } else {
-        // Fallback when Elementor classes are unavailable
-        update_post_meta($kit_id, '_elementor_page_settings', $settings);
+        if (in_array($unit, $native_units[$field], true)) return $dimension((float) $m[1], $unit);
+        if (preg_match('/^(?:%|vw|vh|vmin|vmax|[sld]v[wh]|ch|ex|cap|ic|lh|rlh|pt|pc|cm|mm|in|q|cq[whib]|cqmin|cqmax)$/', $unit)) {
+            return $dimension($m[1] . $unit, 'custom');
+        }
+        return null;
     }
 
-    // 4. Clear compiled CSS cache
-    if (isset(\Elementor\Plugin::$instance->files_manager)) {
-        \Elementor\Plugin::$instance->files_manager->clear_cache();
+    if (in_array(strtolower($value), ['normal', 'inherit', 'initial', 'unset'], true)
+        || binaryplane_gm_is_css_function($value, 'clamp|calc|min|max|var')) {
+        return $dimension($value, 'custom');
     }
+
+    return null;
 }
 
-function bnp_parse_elementor_value($field, $raw) {
-    $raw = trim($raw);
-
-    $array_fields = ['size', 'line_height', 'letter_spacing', 'word_spacing'];
-
-    if (!in_array($field, $array_fields, true)) {
-        return ($raw === '—' || $raw === '') ? '' : $raw;
-    }
-
-    if ($raw === '' || $raw === '—') {
-        return ['size' => '', 'unit' => 'px'];
-    }
-
-    if (preg_match('/^(-?[\d.]+)\s*(px|em|rem|vh|vw|%|vmin|vmax)?$/i', $raw, $m)) {
-        return ['size' => (float) $m[1], 'unit' => strtolower($m[2] ?: 'px')];
-    }
-
-    return ['size' => $raw, 'unit' => 'px'];
+/** New item ID. Starts with a letter so spreadsheets never read it as a number. */
+function binaryplane_gm_new_id() {
+    return 'abcdf'[wp_rand(0, 4)] . substr(md5(uniqid('', true)), 0, 6);
 }

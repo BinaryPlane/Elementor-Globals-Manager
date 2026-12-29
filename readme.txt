@@ -1,0 +1,99 @@
+=== BinaryPlane Global Fonts & Colors for Elementor ===
+Contributors: binaryplane
+Tags: global fonts, global colors, typography, import export, design system
+Requires at least: 6.5
+Tested up to: 7.2
+Requires PHP: 7.4
+Stable tag: 3.1.0
+License: GPLv2 or later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
+
+See all your Elementor global fonts and colors in one table. Compare them with your Figma file, edit them in place, and import or export them.
+
+== Description ==
+
+Elementor keeps global fonts and colors in Site Settings, where you open them one at a time. This plugin puts them all in one table in the WordPress admin, so you can compare every typography value with your Figma file and change it on the spot.
+
+* See every global font with its desktop, tablet and mobile values side by side.
+* Click a value to edit it: family, weight, style, size, line height, letter spacing and word spacing.
+* Use any CSS unit, negative spacing, or functions such as `clamp()`.
+* Edit global colors with a picker that supports hex, RGBA and transparency.
+* Try a font on your own text before you apply it.
+* Add, duplicate and delete styles. Elementor's four built-in fonts and four built-in colors can be edited but not deleted.
+* Export fonts, colors or both as JSON or CSV, and import them on another site.
+
+Changes are saved to the active Elementor kit, so they show in Elementor's Site Settings and on every page that uses them. Only administrators can use the plugin.
+
+= Why this plugin exists =
+
+I was working on a project with a lot of globals set up in Elementor. I wanted to read the typography values quickly, match them with the ones in Figma and make changes.
+
+In Elementor, that meant clicking the pencil icon for each style and relying on my memory to note the values and compare them. It became tedious to track. This plugin shows them all in one table instead.
+
+= What it does not do =
+
+* It edits global fonts and colors only. Elementor 4 variables and global classes are left untouched.
+* Values for Elementor's extra breakpoints (widescreen, laptop, tablet extra, mobile extra) are kept, exported and imported, but are not shown in the table.
+
+A Pro add-on is in the works.
+
+This plugin is made by BinaryPlane. It is not affiliated with or endorsed by Elementor.
+
+== Installation ==
+
+1. Install and activate Elementor.
+2. Install and activate this plugin.
+3. Open **Elementor Globals** in the admin menu.
+
+== Frequently Asked Questions ==
+
+= Can I undo an import? =
+
+Not with one click. Use **Export All** first and keep the file. Importing it later puts those values back. Styles that were added after the export stay in place.
+
+= What happens to values that are not in my file? =
+
+A blank cell clears that value. A column or style that is not in the file is left as it is.
+
+= Can I edit the CSV in Excel? =
+
+Yes. Leave the ID column as it is: the plugin uses it to match each style. Excel can turn an ID such as `12e4567` into a number, so format that column as text, or use JSON.
+
+= Does it work with Elementor Pro? =
+
+It uses the same global fonts and colors, so it should, and it lists Elementor Pro custom fonts in the font picker. It has been tested with the free version of Elementor only.
+
+== External services ==
+
+This plugin loads font previews from Google Fonts, a service provided by Google.
+
+When an administrator opens the plugin's page, the browser requests the Google Fonts used in your global styles from `fonts.googleapis.com` and `fonts.gstatic.com`. It also requests the fonts shown while browsing the font list. Each request sends the font name, plus what a browser always sends, such as the IP address. Nothing is requested for visitors of your site by this plugin.
+
+To stop these requests, turn off Google Fonts in Elementor's settings. The plugin follows that setting.
+
+Google Fonts: [terms of service](https://developers.google.com/fonts/terms), [privacy and data collection](https://developers.google.com/fonts/faq/privacy).
+
+== Screenshots ==
+
+1. All global fonts in one table, with desktop, tablet and mobile values.
+2. Try a font on your own text and adjust it before you apply it.
+3. Global colors with the color picker open.
+4. An import file, checked before you confirm it.
+
+== Changelog ==
+
+= 3.1.0 =
+* First release on WordPress.org.
+* Fixed: a line height without a unit, such as 1.5, was saved as 1.5px.
+* Fixed: clamp(), calc() and less common units were saved as invalid CSS.
+* Fixed: when two styles had the same name, only one was shown and exported.
+* Fixed: imported fonts that did not exist yet had no effect on the site.
+* Fixed: importing an export did not clear values that were empty in the file.
+* Fixed: saving replaced an unsaved draft in Elementor's Site Settings.
+* Fixed: deleting several styles at once could leave some behind.
+* Fixed: new sites showed "No active kit" until Site Settings had been saved once.
+* Fixed: errors when Elementor is not active, and with damaged or edited import files.
+* Changed: Elementor's built-in styles can no longer be deleted.
+* Changed: values that are not valid CSS are refused and highlighted.
+* Security: colors from an import file are checked before they are stored or shown.
+* Security: exports need a valid link, and text that a spreadsheet would run as a formula is neutralized in CSV files.

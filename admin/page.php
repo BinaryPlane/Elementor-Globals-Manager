@@ -1,18 +1,36 @@
 <?php
 if (!defined('ABSPATH')) exit;
 
-function bnp_render_page() {
-    $settings = bnp_get_kit_settings();
+/** Shown instead of the tables when there is no kit to work on. */
+function binaryplane_gm_render_unavailable() {
+    $message = binaryplane_gm_elementor_ready()
+        ? 'No active Elementor Kit found. Open any page in Elementor, go to Site Settings and save once, then come back here.'
+        : 'Elementor is not active. Activate it on the Plugins screen to manage its global fonts and colors.';
+    echo '<div class="wrap"><h1>Elementor Globals</h1><div class="notice notice-warning inline"><p>' . esc_html($message) . '</p></div></div>';
+}
 
-    if (!$settings) {
-        echo '<div class="wrap"><p style="color:#a15c00;background:#fff8e1;padding:12px 16px;border:1px solid #fdd87a;border-radius:6px;">
-            No active Elementor Kit found. Please set an active kit in Elementor settings.</p></div>';
+function binaryplane_gm_export_url($format, $scope, $active_tab, $base_url) {
+    return wp_nonce_url(
+        add_query_arg(['binaryplane_gm_export' => $format, 'export_scope' => $scope, 'tab' => $active_tab], $base_url),
+        'binaryplane_gm_export'
+    );
+}
+
+/** IDs of Elementor's built-in items, which can be edited but not deleted. */
+function binaryplane_gm_builtin_ids($settings, $group) {
+    return array_map('strval', array_column(binaryplane_gm_get_items($settings, [$group]), '_id'));
+}
+
+function binaryplane_gm_render_page() {
+    if (!binaryplane_gm_get_kit_id()) {
+        binaryplane_gm_render_unavailable();
         return;
     }
 
-    $fonts      = bnp_normalize_fonts(bnp_get_fonts($settings));
-    $colors     = bnp_normalize_colors(bnp_get_colors($settings));
-    $active_tab = isset($_GET['tab']) ? sanitize_key($_GET['tab']) : 'fonts';
+    $settings   = binaryplane_gm_get_kit_settings();
+    $fonts      = binaryplane_gm_normalize_fonts(binaryplane_gm_get_fonts($settings));
+    $colors     = binaryplane_gm_normalize_colors(binaryplane_gm_get_colors($settings));
+    $active_tab = isset($_GET['tab']) ? sanitize_key(wp_unslash($_GET['tab'])) : 'fonts'; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Only picks which tab to show.
     $base_url   = admin_url('admin.php?page=bnp-elementor-globals');
     ?>
 
@@ -24,15 +42,17 @@ function bnp_render_page() {
             <div class="bnp-actions">
 
                 <!-- Tab-scoped export -->
-                <a href="<?php echo esc_url(add_query_arg(['bnp_export' => 'json', 'export_scope' => $active_tab, 'tab' => $active_tab], $base_url)); ?>"
+                <?php if (in_array($active_tab, ['fonts', 'colors'], true)): ?>
+                <a href="<?php echo esc_url(binaryplane_gm_export_url('json', $active_tab, $active_tab, $base_url)); ?>"
                    class="bnp-btn bnp-btn--secondary" title="Export current tab only">
                     <span class="dashicons dashicons-download"></span>
                     Export <?php echo $active_tab === 'fonts' ? 'Fonts' : 'Colors'; ?> JSON
                 </a>
-                <a href="<?php echo esc_url(add_query_arg(['bnp_export' => 'csv', 'export_scope' => $active_tab, 'tab' => $active_tab], $base_url)); ?>"
+                <a href="<?php echo esc_url(binaryplane_gm_export_url('csv', $active_tab, $active_tab, $base_url)); ?>"
                    class="bnp-btn bnp-btn--secondary" title="Export current tab only">
                     <span class="dashicons dashicons-media-spreadsheet"></span> CSV
                 </a>
+                <?php endif; ?>
 
                 <!-- Export all -->
                 <div class="bnp-dropdown-wrap">
@@ -41,10 +61,10 @@ function bnp_render_page() {
                         <span class="dashicons dashicons-arrow-down-alt2" style="font-size:12px;width:12px;height:12px;margin-left:2px;"></span>
                     </button>
                     <div class="bnp-dropdown-menu">
-                        <a href="<?php echo esc_url(add_query_arg(['bnp_export' => 'json', 'export_scope' => 'all', 'tab' => $active_tab], $base_url)); ?>" class="bnp-dropdown-item">
+                        <a href="<?php echo esc_url(binaryplane_gm_export_url('json', 'all', $active_tab, $base_url)); ?>" class="bnp-dropdown-item">
                             <span class="dashicons dashicons-media-code"></span> All as JSON
                         </a>
-                        <a href="<?php echo esc_url(add_query_arg(['bnp_export' => 'csv', 'export_scope' => 'all', 'tab' => $active_tab], $base_url)); ?>" class="bnp-dropdown-item">
+                        <a href="<?php echo esc_url(binaryplane_gm_export_url('csv', 'all', $active_tab, $base_url)); ?>" class="bnp-dropdown-item">
                             <span class="dashicons dashicons-media-spreadsheet"></span> All as CSV
                         </a>
                     </div>
@@ -64,6 +84,7 @@ function bnp_render_page() {
             <span class="dashicons dashicons-media-document"></span>
             <span id="bnp-import-filename"></span>
             <span id="bnp-import-info" class="bnp-import-info"></span>
+            <span class="bnp-import-info">Values in the file replace the current ones, and blank cells clear them.</span>
             <div style="margin-left:auto;display:flex;gap:8px;align-items:center;">
                 <span id="bnp-import-status"></span>
                 <button id="bnp-import-confirm" class="bnp-btn bnp-btn--success" type="button" style="display:none;">
@@ -85,7 +106,7 @@ function bnp_render_page() {
                 <span class="dashicons dashicons-admin-appearance" style="font-size:15px;width:15px;height:15px;"></span>
                 Colors <span class="bnp-badge"><?php echo count($colors); ?></span>
             </a>
-            <?php do_action('bnp_globals_manager_tabs', $active_tab, $base_url); ?>
+            <?php do_action('binaryplane_gm_tabs', $active_tab, $base_url); ?>
             <?php if ($active_tab === 'fonts'): ?>
             <button class="bnp-screen-opts-toggle" id="bnp-screen-opts-btn" type="button">
                 <span class="dashicons dashicons-admin-settings"></span>
@@ -166,32 +187,35 @@ function bnp_render_page() {
                             </tr>
                         </thead>
                         <tbody>
-                        <?php foreach ($fonts as $font):
-                            $fid        = esc_attr($font['id']);
-                            $fam        = $font['family'];
-                            $f_style    = $font['style']      ?? '';
-                            $f_weight   = $font['desktop']['weight']     ?? '';
-                            $f_transform  = $font['transform']  ?? '';
-                            $f_decoration = $font['decoration'] ?? '';
+                        <?php
+                        $builtin = binaryplane_gm_builtin_ids($settings, 'system_typography');
+                        foreach ($fonts as $font):
+                            $fid          = $font['id'];
+                            $fam          = $font['family'];
+                            $f_style      = $font['style'];
+                            $f_weight     = $font['desktop']['weight'];
+                            $f_transform  = $font['transform'];
+                            $f_decoration = $font['decoration'];
 
                             // Build inline style for the table-cell preview chip
-                            $preview_style  = 'font-family:'    . esc_attr(($fam && $fam !== '—') ? $fam : 'inherit') . ';';
-                            if ($f_style    && $f_style    !== '—') $preview_style .= 'font-style:'      . esc_attr($f_style)      . ';';
-                            if ($f_weight   && $f_weight   !== '—') $preview_style .= 'font-weight:'     . esc_attr($f_weight)     . ';';
-                            if ($f_transform  && $f_transform  !== '—') $preview_style .= 'text-transform:'  . esc_attr($f_transform)  . ';';
-                            if ($f_decoration && $f_decoration !== '—') $preview_style .= 'text-decoration:' . esc_attr($f_decoration) . ';';
+                            $preview_style = 'font-family:' . ($fam ? "'" . str_replace("'", "\\'", $fam) . "'" : 'inherit') . ';';
+                            if ($f_style)                               $preview_style .= 'font-style:'      . $f_style      . ';';
+                            if ($f_weight && $f_weight !== '—')         $preview_style .= 'font-weight:'     . $f_weight     . ';';
+                            if ($f_transform)                           $preview_style .= 'text-transform:'  . $f_transform  . ';';
+                            if ($f_decoration)                          $preview_style .= 'text-decoration:' . $f_decoration . ';';
                         ?>
                             <tr class="bnp-font-row">
                                 <!-- Checkbox -->
                                 <td class="col-check">
-                                    <input type="checkbox" class="bnp-row-check" data-type="font" data-id="<?php echo $fid; ?>">
+                                    <input type="checkbox" class="bnp-row-check" data-type="font" data-id="<?php echo esc_attr($fid); ?>"
+                                           <?php if (in_array($fid, $builtin, true)): ?>disabled title="Built into Elementor: can be edited, not deleted"<?php endif; ?>>
                                 </td>
                                 <!-- Preview -->
                                 <td style="vertical-align:middle;">
                                     <button class="bnp-preview"
                                           type="button"
                                           title="Click to preview font"
-                                          style="<?php echo $preview_style; ?>"
+                                          style="<?php echo esc_attr($preview_style); ?>"
                                           data-font-family="<?php echo esc_attr(($fam && $fam !== '—') ? $fam : ''); ?>"
                                           data-font-label="<?php echo esc_attr($font['label'] ?: ''); ?>"
                                           data-font-style="<?php echo esc_attr($f_style); ?>"
@@ -203,13 +227,14 @@ function bnp_render_page() {
                                 </td>
                                 <!-- Name -->
                                 <td><span contenteditable="true" spellcheck="false"
-                                          data-type="font" data-id="<?php echo $fid; ?>" data-field="name" data-bp=""
+                                          data-type="font" data-id="<?php echo esc_attr($fid); ?>" data-field="name" data-bp=""
+                                          <?php echo $font['label'] ? '' : 'class="bnp-val-empty"'; ?>
                                     ><?php echo esc_html($font['label'] ?: '—'); ?></span></td>
                                 <!-- ID (read-only) -->
                                 <td class="col-id"><span class="bnp-id"><?php echo esc_html($font['id']); ?></span></td>
                                 <!-- Family -->
                                 <td><span contenteditable="true" spellcheck="false"
-                                          data-type="font" data-id="<?php echo $fid; ?>" data-field="family" data-bp=""
+                                          data-type="font" data-id="<?php echo esc_attr($fid); ?>" data-field="family" data-bp=""
                                     ><?php echo esc_html(($fam && $fam !== '—') ? $fam : '—'); ?></span></td>
                                 <!-- Style / Transform / Decoration -->
                                 <?php
@@ -225,7 +250,7 @@ function bnp_render_page() {
                                 <td>
                                     <?php $label = $flat_options[$flat][$v] ?? '—'; ?>
                                     <span class="bnp-select-trigger"
-                                          data-type="font" data-id="<?php echo $fid; ?>" data-field="<?php echo esc_attr($flat); ?>" data-bp=""
+                                          data-type="font" data-id="<?php echo esc_attr($fid); ?>" data-field="<?php echo esc_attr($flat); ?>" data-bp=""
                                           data-value="<?php echo esc_attr($v); ?>"><?php echo esc_html($label); ?></span>
                                 </td>
                                 <?php endforeach; ?>
@@ -233,7 +258,7 @@ function bnp_render_page() {
                                 <!-- Weight (flat — same value across all breakpoints) -->
                                 <?php $fw = $font['desktop']['weight'] ?? ''; $fw_empty = (!$fw || $fw === '—'); ?>
                                 <td><span contenteditable="true" spellcheck="false"
-                                          data-type="font" data-id="<?php echo $fid; ?>" data-field="weight" data-bp=""
+                                          data-type="font" data-id="<?php echo esc_attr($fid); ?>" data-field="weight" data-bp=""
                                           <?php echo $fw_empty ? 'class="bnp-val-empty"' : ''; ?>
                                     ><?php echo esc_html($fw_empty ? '—' : $fw); ?></span></td>
 
@@ -245,9 +270,9 @@ function bnp_render_page() {
                                         $v     = $font[$bp][$key] ?? '—';
                                         $empty = ($v === '—' || $v === '');
                                 ?>
-                                    <td class="bnp-td-<?php echo $cls_suffix; ?>">
+                                    <td class="bnp-td-<?php echo esc_attr($cls_suffix); ?>">
                                         <span contenteditable="true" spellcheck="false"
-                                              data-type="font" data-id="<?php echo $fid; ?>"
+                                              data-type="font" data-id="<?php echo esc_attr($fid); ?>"
                                               data-field="<?php echo esc_attr($key); ?>"
                                               data-bp="<?php echo esc_attr($bp); ?>"
                                               <?php echo $empty ? 'class="bnp-val-empty"' : ''; ?>
@@ -301,18 +326,22 @@ function bnp_render_page() {
                             </tr>
                         </thead>
                         <tbody>
-                        <?php foreach ($colors as $color):
-                            $cid = esc_attr($color['id']);
+                        <?php
+                        $builtin = binaryplane_gm_builtin_ids($settings, 'system_colors');
+                        foreach ($colors as $color):
+                            $cid = $color['id'];
                             $hex = $color['value'] ?: '';
                         ?>
                             <tr>
                                 <!-- Checkbox -->
                                 <td class="col-check">
-                                    <input type="checkbox" class="bnp-row-check" data-type="color" data-id="<?php echo $cid; ?>">
+                                    <input type="checkbox" class="bnp-row-check" data-type="color" data-id="<?php echo esc_attr($cid); ?>"
+                                           <?php if (in_array($cid, $builtin, true)): ?>disabled title="Built into Elementor: can be edited, not deleted"<?php endif; ?>>
                                 </td>
                                 <!-- Name (editable) -->
                                 <td><span contenteditable="true" spellcheck="false"
-                                          data-type="color" data-id="<?php echo $cid; ?>" data-field="name" data-bp=""
+                                          data-type="color" data-id="<?php echo esc_attr($cid); ?>" data-field="name" data-bp=""
+                                          <?php echo $color['label'] ? '' : 'class="bnp-val-empty"'; ?>
                                     ><?php echo esc_html($color['label'] ?: '—'); ?></span></td>
                                 <!-- ID (read-only) -->
                                 <td class="col-id"><span class="bnp-id"><?php echo esc_html($color['id']); ?></span></td>
@@ -324,8 +353,8 @@ function bnp_render_page() {
                                                   style="display:block;width:24px;height:24px;border-radius:4px;border:1px solid rgba(0,0,0,.12);background:<?php echo esc_attr($hex); ?>;"></span>
                                         </button>
                                         <span contenteditable="true" spellcheck="false"
-                                              class="bnp-hex"
-                                              data-type="color" data-id="<?php echo $cid; ?>" data-field="value" data-bp=""
+                                              class="bnp-hex<?php echo $hex ? '' : ' bnp-val-empty'; ?>"
+                                              data-type="color" data-id="<?php echo esc_attr($cid); ?>" data-field="value" data-bp=""
                                         ><?php echo esc_html($hex ?: '—'); ?></span>
                                     </div>
                                 </td>
@@ -342,7 +371,7 @@ function bnp_render_page() {
             <?php endif; ?>
         <?php endif; ?>
 
-        <?php do_action('bnp_globals_manager_panels', $active_tab); ?>
+        <?php do_action('binaryplane_gm_panels', $active_tab); ?>
 
     </div>
 
@@ -448,29 +477,29 @@ function bnp_render_page() {
                         $unit_labels = ['' => 'unitless', 'px' => 'px', 'em' => 'em', 'rem' => 'rem', 'vw' => 'vw', 'custom' => '…'];
                         ?>
                         <?php foreach (['desktop' => 'desk', 'tablet' => 'tab', 'mobile' => 'mob'] as $bp => $bpcls): ?>
-                        <div class="bnp-fmp-bp-panel bnp-fmp-bp-panel--<?php echo $bpcls; ?>" data-bp="<?php echo $bp; ?>" <?php echo $bp !== 'desktop' ? 'style="display:none;"' : ''; ?>>
+                        <div class="bnp-fmp-bp-panel bnp-fmp-bp-panel--<?php echo esc_attr($bpcls); ?>" data-bp="<?php echo esc_attr($bp); ?>" <?php echo $bp !== 'desktop' ? 'style="display:none;"' : ''; ?>>
                             <?php foreach ($bp_field_cfg as $field => $cfg): ?>
                             <div class="bnp-fmp-row">
-                                <label class="bnp-fmp-row-label"><?php echo $cfg['label']; ?></label>
+                                <label class="bnp-fmp-row-label"><?php echo esc_html($cfg['label']); ?></label>
                                 <input type="text" class="bnp-fmp-input bnp-fmp-bp-input"
-                                       data-bp="<?php echo $bp; ?>"
-                                       data-field="<?php echo $field; ?>"
+                                       data-bp="<?php echo esc_attr($bp); ?>"
+                                       data-field="<?php echo esc_attr($field); ?>"
                                        placeholder="—" spellcheck="false">
                                 <select class="bnp-fmp-unit"
-                                        data-bp="<?php echo $bp; ?>"
-                                        data-field="<?php echo $field; ?>"
+                                        data-bp="<?php echo esc_attr($bp); ?>"
+                                        data-field="<?php echo esc_attr($field); ?>"
                                         data-default-unit="<?php echo esc_attr($cfg['units'][0]); ?>">
                                     <?php foreach ($cfg['units'] as $u): ?>
                                     <option value="<?php echo esc_attr($u); ?>"><?php echo esc_html($unit_labels[$u] ?? $u); ?></option>
                                     <?php endforeach; ?>
                                 </select>
                                 <input type="range" class="bnp-fmp-slider"
-                                       data-bp="<?php echo $bp; ?>"
-                                       data-field="<?php echo $field; ?>"
-                                       min="<?php echo $cfg['min']; ?>"
-                                       max="<?php echo $cfg['max']; ?>"
-                                       step="<?php echo $cfg['step']; ?>"
-                                       value="<?php echo $cfg['min']; ?>">
+                                       data-bp="<?php echo esc_attr($bp); ?>"
+                                       data-field="<?php echo esc_attr($field); ?>"
+                                       min="<?php echo esc_attr($cfg['min']); ?>"
+                                       max="<?php echo esc_attr($cfg['max']); ?>"
+                                       step="<?php echo esc_attr($cfg['step']); ?>"
+                                       value="<?php echo esc_attr($cfg['min']); ?>">
                             </div>
                             <?php endforeach; ?>
                         </div>

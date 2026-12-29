@@ -1,179 +1,131 @@
 <?php
 if (!defined('ABSPATH')) exit;
 
-add_action('wp_ajax_bnp_import_globals', function () {
-    check_ajax_referer('bnp_save_globals', 'nonce');
-    if (!current_user_can('manage_options')) wp_send_json_error('Unauthorized', 403);
+/** Largest import file accepted, in bytes. A kit with 100 fonts exports to well under 200 KB. */
+const BINARYPLANE_GM_MAX_IMPORT = 2097152;
 
-    $raw    = isset($_POST['content'])  ? wp_unslash($_POST['content'])  : '';
-    $format = isset($_POST['format'])   ? sanitize_key($_POST['format']) : 'json';
+add_action('wp_ajax_binaryplane_gm_import_globals', function () {
+    binaryplane_gm_guard_ajax();
 
-    if (!$raw) wp_send_json_error('Empty file content.');
+    // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Nonce checked above; file text, each value is validated below.
+    $raw    = isset($_POST['content']) && is_string($_POST['content']) ? wp_unslash($_POST['content']) : '';
+    $format = binaryplane_gm_post_text('format');
+
+    if (strlen($raw) > BINARYPLANE_GM_MAX_IMPORT) wp_send_json_error('This file is too large. The limit is 2 MB.');
+
+    $raw = trim(preg_replace('/^\xEF\xBB\xBF/', '', wp_check_invalid_utf8($raw)));
+    if ($raw === '') wp_send_json_error('Empty file content.');
 
     /* ── Parse to a normalised array ── */
-    $data = ($format === 'csv')
-        ? bnp_import_parse_csv($raw)
-        : bnp_import_parse_json($raw);
-
+    $data = $format === 'csv' ? binaryplane_gm_import_parse_csv($raw) : binaryplane_gm_import_parse_json($raw);
     if (is_wp_error($data)) wp_send_json_error($data->get_error_message());
 
-    $kit_id = bnp_get_kit_id();
-    if (!$kit_id) wp_send_json_error('No active Elementor kit.');
+    $counts = binaryplane_gm_update_kit(function (array &$settings) use ($data) {
+        $counts = ['fonts' => 0, 'colors' => 0, 'skipped' => 0];
 
-    $settings = get_post_meta($kit_id, '_elementor_page_settings', true) ?: [];
+        foreach (['fonts' => BINARYPLANE_GM_FONT_GROUPS, 'colors' => BINARYPLANE_GM_COLOR_GROUPS] as $list => $groups) {
+            foreach ($data[$list] as $record) {
+                $id    = (string) binaryplane_gm_text($record['id'] ?? '');
+                $apply = function (array &$item) use ($list, $record, &$counts) {
+                    $counts['skipped'] += $list === 'fonts'
+                        ? binaryplane_gm_apply_font_to_item($record, $item)
+                        : binaryplane_gm_apply_color_to_item($record, $item);
+                };
 
-    $counts = ['fonts' => 0, 'colors' => 0];
+                if ($id === '') { $counts['skipped']++; continue; }
 
-    /* ── Apply fonts ── */
-    foreach ($data['fonts'] ?? [] as $font) {
-        $id = sanitize_text_field($font['id'] ?? '');
-        if (!$id) continue;
+                if (!binaryplane_gm_edit_item($settings, $groups, $id, $apply)) {
+                    // New item. Its ID becomes part of a CSS variable name.
+                    if (!preg_match('/^[A-Za-z0-9_-]{1,64}$/', $id)) { $counts['skipped']++; continue; }
 
-        $updated = false;
-        foreach (['system_typography', 'custom_typography'] as $group) {
-            if (!isset($settings[$group])) continue;
-            foreach ($settings[$group] as &$item) {
-                if (($item['_id'] ?? '') !== $id) continue;
-                bnp_apply_font_to_item($font, $item);
-                $updated = true;
-                $counts['fonts']++;
+                    $new = ['_id' => $id, 'title' => $id];
+                    if ($list === 'colors') $new['color'] = '';
+                    $apply($new);
+                    $settings[$groups[1]]   = (array) ($settings[$groups[1]] ?? []);
+                    $settings[$groups[1]][] = $new;
+                }
+                $counts[$list]++;
             }
-            unset($item);
         }
 
-        // Add as new custom font if not found
-        if (!$updated) {
-            $new = ['_id' => $id, 'title' => sanitize_text_field($font['label'] ?? '')];
-            bnp_apply_font_to_item($font, $new);
-            $settings['custom_typography'][] = $new;
-            $counts['fonts']++;
+        if (!$counts['fonts'] && !$counts['colors']) {
+            return new WP_Error('empty', 'Nothing was imported: no item in this file has a usable ID.');
         }
+        return $counts;
+    });
+
+    if (is_wp_error($counts)) wp_send_json_error($counts->get_error_message());
+
+    $message = sprintf(
+        'Imported %d font style%s and %d color%s.',
+        $counts['fonts'],  $counts['fonts']  !== 1 ? 's' : '',
+        $counts['colors'], $counts['colors'] !== 1 ? 's' : ''
+    );
+    if ($counts['skipped']) {
+        $message .= sprintf(' Skipped %d invalid value%s.', $counts['skipped'], $counts['skipped'] !== 1 ? 's' : '');
     }
 
-    /* ── Apply colors ── */
-    foreach ($data['colors'] ?? [] as $color) {
-        $id = sanitize_text_field($color['id'] ?? '');
-        if (!$id) continue;
-
-        $updated = false;
-        foreach (['system_colors', 'custom_colors'] as $group) {
-            if (!isset($settings[$group])) continue;
-            foreach ($settings[$group] as &$item) {
-                if (($item['_id'] ?? '') !== $id) continue;
-                if (!empty($color['label'])) $item['title'] = sanitize_text_field($color['label']);
-                if (!empty($color['value'])) $item['color'] = sanitize_hex_color($color['value']) ?: $color['value'];
-                $updated = true;
-                $counts['colors']++;
-            }
-            unset($item);
-        }
-
-        if (!$updated) {
-            $settings['custom_colors'][] = [
-                '_id'   => $id,
-                'title' => sanitize_text_field($color['label'] ?? ''),
-                'color' => sanitize_hex_color($color['value'] ?? '') ?: ($color['value'] ?? ''),
-            ];
-            $counts['colors']++;
-        }
-    }
-
-    bnp_save_kit_settings($settings, $kit_id);
-
-    wp_send_json_success([
-        'message' => sprintf(
-            'Imported %d font style%s and %d color%s.',
-            $counts['fonts'],  $counts['fonts']  !== 1 ? 's' : '',
-            $counts['colors'], $counts['colors'] !== 1 ? 's' : ''
-        ),
-        'counts' => $counts,
-    ]);
+    wp_send_json_success(['message' => $message, 'counts' => $counts]);
 });
 
 /* ──────────────────────────────────────────────────
    PARSERS
 ────────────────────────────────────────────────── */
 
-function bnp_import_parse_json($raw) {
+function binaryplane_gm_import_parse_json($raw) {
     $data = json_decode($raw, true);
     if (!is_array($data)) return new WP_Error('parse', 'Invalid JSON file.');
 
     $type = $data['bnp_type'] ?? 'all';
+    $out  = ['fonts' => [], 'colors' => []];
 
-    $out = ['fonts' => [], 'colors' => []];
-
-    if ($type !== 'colors' && isset($data['fonts'])) {
-        foreach ($data['fonts'] as $font) {
-            if (isset($font['id'])) $out['fonts'][] = $font;
-        }
-    }
-    if ($type !== 'fonts' && isset($data['colors'])) {
-        foreach ($data['colors'] as $color) {
-            if (isset($color['id'])) $out['colors'][] = $color;
+    foreach (['fonts' => 'colors', 'colors' => 'fonts'] as $list => $other) {
+        if ($type === $other || !isset($data[$list]) || !is_array($data[$list])) continue;
+        foreach ($data[$list] as $record) {
+            if (is_array($record) && isset($record['id'])) $out[$list][] = $record;
         }
     }
 
-    if (empty($out['fonts']) && empty($out['colors'])) {
+    if (!$out['fonts'] && !$out['colors']) {
         return new WP_Error('empty', 'No importable data found in this file.');
     }
 
     return $out;
 }
 
-function bnp_import_parse_csv($raw) {
-    $lines = array_filter(array_map('trim', explode("\n", str_replace("\r\n", "\n", $raw))));
-    if (empty($lines)) return new WP_Error('parse', 'Empty CSV file.');
+function binaryplane_gm_import_parse_csv($raw) {
+    // Spreadsheets in many countries save with semicolons or tabs
+    $delimiter = preg_match('/^"?Name"?([,;\t])/m', $raw, $m) ? $m[1] : ',';
 
-    $out         = ['fonts' => [], 'colors' => []];
-    $current     = null;  // 'fonts' or 'colors'
-    $headers     = [];
+    // A stream lets PHP handle line breaks inside quoted cells
+    $stream = fopen('php://temp', 'r+'); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- In-memory stream, not a file.
+    fwrite($stream, str_replace(["\r\n", "\r"], "\n", $raw)); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite
+    rewind($stream);
 
-    foreach ($lines as $line) {
-        if ($line === '') continue;
+    $out     = ['fonts' => [], 'colors' => []];
+    $columns = binaryplane_gm_csv_font_columns(BINARYPLANE_GM_EXTRA_BREAKPOINTS);
+    $current = null; // 'fonts' or 'colors'
+    $headers = [];
 
-        $row = str_getcsv($line);
-        if (empty($row)) continue;
+    while (($row = fgetcsv($stream, 0, $delimiter, '"', '')) !== false) {
+        $row = array_map(function ($cell) {
+            return preg_replace('/^\'(?=\'*[=+\-@\t\r])/', '', trim((string) $cell));
+        }, $row);
+        if (implode('', $row) === '') continue;
 
         // Section markers
-        if ($row[0] === 'bnp_type:fonts')  { $current = 'fonts';  $headers = []; continue; }
-        if ($row[0] === 'bnp_type:colors') { $current = 'colors'; $headers = []; continue; }
+        if (preg_match('/^bnp_type:(fonts|colors)$/', $row[0], $m)) {
+            $current = $m[1];
+            $headers = [];
+            continue;
+        }
+        if (!$current) continue;
 
         // Header row
-        if (empty($headers)) { $headers = $row; continue; }
+        if (!$headers) { $headers = $row; continue; }
 
-        $record = array_combine($headers, array_pad($row, count($headers), ''));
-
-        if ($current === 'fonts') {
-            $out['fonts'][] = [
-                'id'         => $record['ID']         ?? '',
-                'label'      => $record['Name']       ?? '',
-                'family'     => $record['Family']     ?? '',
-                'style'      => $record['Style']      ?? '',
-                'transform'  => $record['Transform']  ?? '',
-                'decoration' => $record['Decoration'] ?? '',
-                'desktop' => [
-                    'size'           => $record['Desktop Size']     ?? '',
-                    'weight'         => $record['Desktop Weight']   ?? '',
-                    'line_height'    => $record['Desktop Line-H']   ?? '',
-                    'letter_spacing' => $record['Desktop Letter-S'] ?? '',
-                    'word_spacing'   => $record['Desktop Word-S']   ?? '',
-                ],
-                'tablet' => [
-                    'size'           => $record['Tablet Size']      ?? '',
-                    'weight'         => $record['Tablet Weight']    ?? '',
-                    'line_height'    => $record['Tablet Line-H']    ?? '',
-                    'letter_spacing' => $record['Tablet Letter-S']  ?? '',
-                    'word_spacing'   => $record['Tablet Word-S']    ?? '',
-                ],
-                'mobile' => [
-                    'size'           => $record['Mobile Size']      ?? '',
-                    'weight'         => $record['Mobile Weight']    ?? '',
-                    'line_height'    => $record['Mobile Line-H']    ?? '',
-                    'letter_spacing' => $record['Mobile Letter-S']  ?? '',
-                    'word_spacing'   => $record['Mobile Word-S']    ?? '',
-                ],
-            ];
-        }
+        $count  = count($headers);
+        $record = array_combine($headers, array_slice(array_pad($row, $count, ''), 0, $count));
 
         if ($current === 'colors') {
             $out['colors'][] = [
@@ -181,10 +133,19 @@ function bnp_import_parse_csv($raw) {
                 'label' => $record['Name']      ?? '',
                 'value' => $record['Hex Value'] ?? '',
             ];
+            continue;
         }
-    }
 
-    if (empty($out['fonts']) && empty($out['colors'])) {
+        $font = [];
+        foreach ($columns as $heading => [$bp, $field]) {
+            if (!isset($record[$heading])) continue;
+            if ($bp === '') $font[$field] = $record[$heading]; else $font[$bp][$field] = $record[$heading];
+        }
+        $out['fonts'][] = $font;
+    }
+    fclose($stream); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+
+    if (!$out['fonts'] && !$out['colors']) {
         return new WP_Error('empty', 'No importable data found. Make sure you\'re using a file exported by this plugin.');
     }
 
@@ -192,41 +153,52 @@ function bnp_import_parse_csv($raw) {
 }
 
 /* ──────────────────────────────────────────────────
-   HELPER: write normalised font fields onto an item
+   HELPERS: write a record onto a kit item.
+
+   The file wins: a blank value in the file clears the value in the kit, and a value or
+   column the file does not have is left alone. Both return the number of invalid values.
 ────────────────────────────────────────────────── */
-function bnp_apply_font_to_item($font, &$item) {
-    if (!empty($font['label']))      $item['title'] = sanitize_text_field($font['label']);
-    if (isset($font['family']))      $item['typography_font_family']    = sanitize_text_field($font['family']);
-    if (isset($font['style']))       $item['typography_font_style']     = sanitize_text_field($font['style']);
-    if (isset($font['transform']))   $item['typography_text_transform'] = sanitize_text_field($font['transform']);
-    if (isset($font['decoration']))  $item['typography_text_decoration']= sanitize_text_field($font['decoration']);
 
-    $bp_map = [
-        'desktop' => '',
-        'tablet'  => '_tablet',
-        'mobile'  => '_mobile',
-    ];
+function binaryplane_gm_apply_color_to_item(array $color, array &$item) {
+    $label = binaryplane_gm_text($color['label'] ?? '');
+    if ($label) $item['title'] = $label;
 
-    foreach ($bp_map as $bp => $suffix) {
-        if (!isset($font[$bp])) continue;
-        $vals = $font[$bp];
+    $value = binaryplane_gm_parse_color($color['value'] ?? '');
+    if ($value) $item['color'] = $value;
 
-        $scalar_fields = ['weight' => 'typography_font_weight'];
-        $array_fields  = [
-            'size'           => 'typography_font_size',
-            'line_height'    => 'typography_line_height',
-            'letter_spacing' => 'typography_letter_spacing',
-            'word_spacing'   => 'typography_word_spacing',
-        ];
+    return $value === null ? 1 : 0;
+}
 
-        foreach ($scalar_fields as $key => $base_key) {
-            if (!isset($vals[$key]) || $vals[$key] === '' || $vals[$key] === '—') continue;
-            $item[$base_key . $suffix] = sanitize_text_field($vals[$key]);
+function binaryplane_gm_apply_font_to_item(array $font, array &$item) {
+    $label = binaryplane_gm_text($font['label'] ?? '');
+    if ($label) $item['title'] = $label;
+
+    // Elementor only outputs a font's CSS variables when this flag is present
+    if (empty($item['typography_typography'])) $item['typography_typography'] = 'custom';
+
+    $skipped = 0;
+    $set     = function ($field, $bp, $raw) use (&$item, &$skipped) {
+        $key   = binaryplane_gm_get_elementor_key($field, $bp);
+        $value = binaryplane_gm_parse_value($field, $raw);
+        if ($value === null) {
+            $skipped++;
+        } elseif ($value === '' || (is_array($value) && $value['size'] === '')) {
+            unset($item[$key]);
+        } else {
+            $item[$key] = $value;
         }
+    };
 
-        foreach ($array_fields as $key => $base_key) {
-            if (!isset($vals[$key]) || $vals[$key] === '' || $vals[$key] === '—') continue;
-            $item[$base_key . $suffix] = bnp_parse_elementor_value($key, $vals[$key]);
+    foreach (['family', 'style', 'transform', 'decoration'] as $field) {
+        if (array_key_exists($field, $font)) $set($field, '', $font[$field]);
+    }
+
+    foreach (array_merge(['desktop', 'tablet', 'mobile'], BINARYPLANE_GM_EXTRA_BREAKPOINTS) as $bp) {
+        if (!isset($font[$bp]) || !is_array($font[$bp])) continue;
+        foreach (['size', 'weight', 'line_height', 'letter_spacing', 'word_spacing'] as $field) {
+            if (array_key_exists($field, $font[$bp])) $set($field, $bp, $font[$bp][$field]);
         }
     }
+
+    return $skipped;
 }

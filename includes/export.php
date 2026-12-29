@@ -1,71 +1,117 @@
 <?php
 if (!defined('ABSPATH')) exit;
 
+/**
+ * CSV columns for font rows: heading => [breakpoint or '', field]. Shared with the importer.
+ */
+function binaryplane_gm_csv_font_columns(array $extra_breakpoints) {
+    $columns = [
+        'Name'       => ['', 'label'],
+        'ID'         => ['', 'id'],
+        'Family'     => ['', 'family'],
+        'Style'      => ['', 'style'],
+        'Transform'  => ['', 'transform'],
+        'Decoration' => ['', 'decoration'],
+    ];
+    $fields = [
+        'Size'     => 'size',
+        'Weight'   => 'weight',
+        'Line-H'   => 'line_height',
+        'Letter-S' => 'letter_spacing',
+        'Word-S'   => 'word_spacing',
+    ];
+    foreach (array_merge(['desktop', 'tablet', 'mobile'], $extra_breakpoints) as $bp) {
+        $heading = ucwords(str_replace('_', ' ', $bp));
+        foreach ($fields as $label => $field) {
+            $columns[$heading . ' ' . $label] = [$bp, $field];
+        }
+    }
+    return $columns;
+}
+
+/**
+ * Stop spreadsheets running a cell as a formula: text starting with = + - @ gets a leading
+ * apostrophe, which the importer removes. Plain values such as -0.5px are left as they are.
+ */
+function binaryplane_gm_csv_cell($value) {
+    $value = (string) $value;
+    if ($value === '—') return '';
+    if (preg_match('/^\'*[=+\-@\t\r]/', $value) && !preg_match('/^-?[\d.]+[a-z%]*$/i', $value)) {
+        return "'" . $value;
+    }
+    return $value;
+}
+
 add_action('admin_init', function () {
-    if (!isset($_GET['bnp_export'])) return;
-    if (!current_user_can('manage_options')) wp_die('Unauthorized');
+    if (!isset($_GET['binaryplane_gm_export'])) return;
+    if (!current_user_can('manage_options')) {
+        wp_die('You are not allowed to export these settings.', '', ['response' => 403]);
+    }
+    check_admin_referer('binaryplane_gm_export');
 
-    $format     = in_array($_GET['bnp_export'], ['json', 'csv'], true) ? $_GET['bnp_export'] : 'json';
-    $scope      = isset($_GET['export_scope']) && in_array($_GET['export_scope'], ['fonts', 'colors'], true)
-                  ? $_GET['export_scope']
-                  : 'all';
+    $format = sanitize_key(wp_unslash($_GET['binaryplane_gm_export'])) === 'csv' ? 'csv' : 'json';
+    $scope  = isset($_GET['export_scope']) ? sanitize_key(wp_unslash($_GET['export_scope'])) : 'all';
+    if (!in_array($scope, ['fonts', 'colors'], true)) $scope = 'all';
 
-    $settings   = bnp_get_kit_settings();
-    $fonts      = bnp_normalize_fonts(bnp_get_fonts($settings));
-    $colors     = bnp_normalize_colors(bnp_get_colors($settings));
+    if (!binaryplane_gm_get_kit_id()) {
+        wp_die('There is nothing to export: no active Elementor kit was found.', '', ['back_link' => true]);
+    }
+
+    $settings = binaryplane_gm_get_kit_settings();
+    $fonts    = binaryplane_gm_normalize_fonts(binaryplane_gm_get_fonts($settings));
+    $colors   = binaryplane_gm_normalize_colors(binaryplane_gm_get_colors($settings));
+
+    nocache_headers();
+    header('Content-Disposition: attachment; filename=elementor-' . $scope . '.' . $format);
 
     /* ── JSON ── */
     if ($format === 'json') {
-        $payload = ['bnp_type' => $scope, 'version' => '3.0'];
+        $payload = ['bnp_type' => $scope, 'version' => BINARYPLANE_GM_VERSION];
         if ($scope !== 'colors') $payload['fonts']  = $fonts;
         if ($scope !== 'fonts')  $payload['colors'] = $colors;
 
-        $filename = 'elementor-' . $scope . '.json';
-        header('Content-Type: application/json');
-        header('Content-Disposition: attachment; filename=' . $filename);
-        echo json_encode($payload, JSON_PRETTY_PRINT);
+        header('Content-Type: application/json; charset=utf-8');
+        echo wp_json_encode($payload, JSON_PRETTY_PRINT);
         exit;
     }
 
     /* ── CSV ── */
-    if ($format === 'csv') {
-        $filename = 'elementor-' . $scope . '.csv';
-        header('Content-Type: text/csv');
-        header('Content-Disposition: attachment; filename=' . $filename);
+    header('Content-Type: text/csv; charset=utf-8');
 
-        $out = fopen('php://output', 'w');
+    // The empty last argument turns off PHP's non-standard backslash escaping.
+    $out = fopen('php://output', 'w'); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- Download stream, not a file.
+    $row = function (array $cells) use ($out) {
+        fputcsv($out, array_map('binaryplane_gm_csv_cell', $cells), ',', '"', '');
+    };
 
-        if ($scope !== 'colors') {
-            fputcsv($out, ['bnp_type:fonts']);
-            fputcsv($out, ['Name', 'ID', 'Family', 'Style', 'Transform', 'Decoration',
-                'Desktop Size', 'Desktop Weight', 'Desktop Line-H', 'Desktop Letter-S', 'Desktop Word-S',
-                'Tablet Size',  'Tablet Weight',  'Tablet Line-H',  'Tablet Letter-S',  'Tablet Word-S',
-                'Mobile Size',  'Mobile Weight',  'Mobile Line-H',  'Mobile Letter-S',  'Mobile Word-S',
-            ]);
-            foreach ($fonts as $font) {
-                fputcsv($out, [
-                    $font['label'], $font['id'], $font['family'],
-                    $font['style'], $font['transform'], $font['decoration'],
-                    $font['desktop']['size'],        $font['desktop']['weight'],
-                    $font['desktop']['line_height'], $font['desktop']['letter_spacing'], $font['desktop']['word_spacing'],
-                    $font['tablet']['size'],         $font['tablet']['weight'],
-                    $font['tablet']['line_height'],  $font['tablet']['letter_spacing'],  $font['tablet']['word_spacing'],
-                    $font['mobile']['size'],         $font['mobile']['weight'],
-                    $font['mobile']['line_height'],  $font['mobile']['letter_spacing'],  $font['mobile']['word_spacing'],
-                ]);
+    echo "\xEF\xBB\xBF"; // Tells Excel the file is UTF-8
+
+    if ($scope !== 'colors') {
+        $extra = array_values(array_filter(BINARYPLANE_GM_EXTRA_BREAKPOINTS, function ($bp) use ($fonts) {
+            return (bool) array_filter($fonts, function ($font) use ($bp) { return isset($font[$bp]); });
+        }));
+        $columns = binaryplane_gm_csv_font_columns($extra);
+
+        $row(['bnp_type:fonts']);
+        $row(array_keys($columns));
+        foreach ($fonts as $font) {
+            $cells = [];
+            foreach ($columns as [$bp, $field]) {
+                $cells[] = $bp === '' ? $font[$field] : ($font[$bp][$field] ?? '');
             }
+            $row($cells);
         }
-
-        if ($scope !== 'fonts') {
-            if ($scope === 'all') fputcsv($out, []); // blank separator row
-            fputcsv($out, ['bnp_type:colors']);
-            fputcsv($out, ['Name', 'ID', 'Hex Value']);
-            foreach ($colors as $color) {
-                fputcsv($out, [$color['label'], $color['id'], $color['value']]);
-            }
-        }
-
-        fclose($out);
-        exit;
     }
+
+    if ($scope !== 'fonts') {
+        if ($scope === 'all') $row(['']); // blank separator row
+        $row(['bnp_type:colors']);
+        $row(['Name', 'ID', 'Hex Value']);
+        foreach ($colors as $color) {
+            $row([$color['label'], $color['id'], $color['value']]);
+        }
+    }
+
+    fclose($out); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Download stream, not a file.
+    exit;
 });

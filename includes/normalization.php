@@ -1,53 +1,53 @@
 <?php
 if (!defined('ABSPATH')) exit;
 
-function bnp_normalize_fonts($fonts) {
-    $output = [];
-    foreach ($fonts as $font) {
-        $id   = $font['_id'] ?? '';
-        $name = sanitize_title($font['title'] ?? $id);
+/**
+ * Key for an item: its name, plus its ID when another item already uses that name.
+ */
+function binaryplane_gm_item_key(array $output, $title, $id) {
+    $key = sanitize_title($title);
+    if ($key === '') $key = $id;
+    return isset($output[$key]) ? $key . '-' . $id : $key;
+}
 
-        $output[$name] = [
+function binaryplane_gm_normalize_fonts($fonts) {
+    $output = [];
+    $fields = ['size', 'weight', 'line_height', 'letter_spacing', 'word_spacing'];
+
+    foreach ($fonts as $font) {
+        $id  = (string) ($font['_id'] ?? '');
+        $row = [
             'id'         => $id,
             'label'      => $font['title'] ?? '',
             'family'     => $font['typography_font_family']     ?? '',
             'style'      => $font['typography_font_style']      ?? '',
             'transform'  => $font['typography_text_transform']  ?? '',
             'decoration' => $font['typography_text_decoration'] ?? '',
-            'desktop' => [
-                'size'           => bnp_format_value($font['typography_font_size']             ?? ''),
-                'weight'         => bnp_format_value($font['typography_font_weight']           ?? ''),
-                'line_height'    => bnp_format_value($font['typography_line_height']           ?? ''),
-                'letter_spacing' => bnp_format_value($font['typography_letter_spacing']        ?? ''),
-                'word_spacing'   => bnp_format_value($font['typography_word_spacing']          ?? ''),
-            ],
-            'tablet' => [
-                'size'           => bnp_format_value($font['typography_font_size_tablet']      ?? ''),
-                'weight'         => bnp_format_value($font['typography_font_weight_tablet']    ?? ''),
-                'line_height'    => bnp_format_value($font['typography_line_height_tablet']    ?? ''),
-                'letter_spacing' => bnp_format_value($font['typography_letter_spacing_tablet'] ?? ''),
-                'word_spacing'   => bnp_format_value($font['typography_word_spacing_tablet']   ?? ''),
-            ],
-            'mobile' => [
-                'size'           => bnp_format_value($font['typography_font_size_mobile']      ?? ''),
-                'weight'         => bnp_format_value($font['typography_font_weight_mobile']    ?? ''),
-                'line_height'    => bnp_format_value($font['typography_line_height_mobile']    ?? ''),
-                'letter_spacing' => bnp_format_value($font['typography_letter_spacing_mobile'] ?? ''),
-                'word_spacing'   => bnp_format_value($font['typography_word_spacing_mobile']   ?? ''),
-            ],
         ];
+
+        foreach (array_merge(['desktop', 'tablet', 'mobile'], BINARYPLANE_GM_EXTRA_BREAKPOINTS) as $bp) {
+            $values = [];
+            foreach ($fields as $field) {
+                $values[$field] = binaryplane_gm_format_value($font[binaryplane_gm_get_elementor_key($field, $bp)] ?? '');
+            }
+            // Optional breakpoints appear only when they hold something
+            $optional = in_array($bp, BINARYPLANE_GM_EXTRA_BREAKPOINTS, true);
+            if (!$optional || array_diff($values, ['—'])) $row[$bp] = $values;
+        }
+
+        $output[binaryplane_gm_item_key($output, $row['label'], $id)] = $row;
     }
     return $output;
 }
 
-function bnp_normalize_colors($colors) {
+function binaryplane_gm_normalize_colors($colors) {
     $output = [];
     foreach ($colors as $color) {
-        $id   = $color['_id'] ?? '';
-        $name = sanitize_title($color['title'] ?? $id);
-        $output[$name] = [
+        $id    = (string) ($color['_id'] ?? '');
+        $label = $color['title'] ?? '';
+        $output[binaryplane_gm_item_key($output, $label, $id)] = [
             'id'    => $id,
-            'label' => $color['title'] ?? '',
+            'label' => $label,
             'value' => $color['color'] ?? '',
         ];
     }

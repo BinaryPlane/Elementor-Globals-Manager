@@ -1,0 +1,3 @@
+# Built packages and listing images are not part of the plugin
+/dist/
+*.zip

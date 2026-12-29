@@ -2,6 +2,8 @@
 (function () {
     'use strict';
 
+    // bnpData is the name addons know this object by
+    var bnpData = window.bnpData = window.binaryplaneGlobals;
     var ajaxUrl = bnpData.ajaxUrl;
     var nonce   = bnpData.nonce;
 
@@ -25,7 +27,8 @@
 
     function hexToRgba(hex) {
         hex = hex.replace(/^#/, '');
-        if (hex.length === 3)  hex = hex.split('').map(function(c){ return c+c; }).join('');
+        if (!/^[0-9a-f]+$/i.test(hex)) return null;
+        if (hex.length === 3 || hex.length === 4) hex = hex.split('').map(function(c){ return c+c; }).join('');
         if (hex.length === 6)  hex += 'ff';
         if (hex.length !== 8)  return null;
         return {
@@ -59,6 +62,11 @@
         return 'rgba(' + r + ', ' + g + ', ' + b + ', ' + (a !== undefined ? a : 1) + ')';
     }
 
+    // Any color the picker can show: hex or rgb()/rgba(). Null for the rest, e.g. var(--x).
+    function parseColor(str) {
+        return hexToRgba(str) || rgbaStringToComponents(str);
+    }
+
     /* ──────────────────────────────────────────────────
        COLOR PICKER POPOVER
     ────────────────────────────────────────────────── */
@@ -82,10 +90,13 @@
         closeActivePopover();
 
         var currentHex = hexSpan.textContent.trim();
-        if (currentHex === '—') currentHex = '#000000';
+        if (currentHex === '—') currentHex = '';
 
         // Ensure 6-digit hex for native input
-        var rgba = hexToRgba(currentHex) || { r: 0, g: 0, b: 0, a: 1 };
+        var parsed = parseColor(currentHex);
+        var rgba   = parsed || { r: 0, g: 0, b: 0, a: 1 };
+        // The hex field cannot hold rgba(); show the same color as hex
+        if (parsed && currentHex.charAt(0) !== '#') currentHex = rgbaToHex(rgba.r, rgba.g, rgba.b, rgba.a);
         var hex6 = rgbaToHex6(rgba.r, rgba.g, rgba.b);
 
         var pop = document.createElement('div');
@@ -96,21 +107,21 @@
             '<div class="bnp-cp-body">' +
                 '<div class="bnp-cp-row">' +
                     '<label class="bnp-cp-label">Visual</label>' +
-                    '<input class="bnp-cp-native" type="color" value="' + hex6 + '">' +
+                    '<input class="bnp-cp-native" type="color" >' +
                 '</div>' +
                 '<div class="bnp-cp-row">' +
                     '<label class="bnp-cp-label">Hex</label>' +
-                    '<input class="bnp-cp-hex" type="text" value="' + currentHex + '" maxlength="9" spellcheck="false" placeholder="#rrggbb or #rrggbbaa">' +
+                    '<input class="bnp-cp-hex" type="text" maxlength="9" spellcheck="false" placeholder="#rrggbb or #rrggbbaa">' +
                 '</div>' +
                 '<div class="bnp-cp-row">' +
                     '<label class="bnp-cp-label">RGBA</label>' +
-                    '<input class="bnp-cp-rgba" type="text" value="' + toRgbaString(rgba.r, rgba.g, rgba.b, rgba.a) + '" spellcheck="false" placeholder="rgba(255, 255, 255, 1)">' +
+                    '<input class="bnp-cp-rgba" type="text" spellcheck="false" placeholder="rgba(255, 255, 255, 1)">' +
                 '</div>' +
                 '<div class="bnp-cp-row">' +
                     '<label class="bnp-cp-label">Alpha</label>' +
                     '<div class="bnp-cp-alpha-wrap">' +
-                        '<input class="bnp-cp-alpha" type="range" min="0" max="1" step="0.01" value="' + rgba.a + '">' +
-                        '<span class="bnp-cp-alpha-val">' + rgba.a + '</span>' +
+                        '<input class="bnp-cp-alpha" type="range" min="0" max="1" step="0.01">' +
+                        '<span class="bnp-cp-alpha-val"></span>' +
                     '</div>' +
                 '</div>' +
                 '<button class="bnp-cp-apply bnp-btn bnp-btn--primary">Apply</button>' +
@@ -122,6 +133,13 @@
         var alphaInput  = pop.querySelector('.bnp-cp-alpha');
         var alphaVal    = pop.querySelector('.bnp-cp-alpha-val');
         var previewBar  = pop.querySelector('.bnp-cp-preview-bar');
+
+        // Set as properties, never as HTML: the stored value may come from an imported file
+        nativeInput.value    = hex6;
+        hexInput.value       = parsed ? currentHex : '';
+        rgbaInput.value      = parsed ? toRgbaString(rgba.r, rgba.g, rgba.b, rgba.a) : '';
+        alphaInput.value     = rgba.a;
+        alphaVal.textContent = rgba.a;
 
         function updatePreview(hex) {
             previewBar.style.background = hex;
@@ -180,9 +198,15 @@
         // Apply button
         pop.querySelector('.bnp-cp-apply').addEventListener('click', function () {
             var finalHex = hexInput.value.trim();
+            if (finalHex && finalHex.charAt(0) !== '#') finalHex = '#' + finalHex;
+
+            // Nothing picked, or not a complete color yet
+            if (!finalHex) { closeActivePopover(); return; }
+            if (!hexToRgba(finalHex)) { hexInput.focus(); hexInput.select(); return; }
 
             // Update the hex span text + mark dirty
             hexSpan.textContent = finalHex;
+            hexSpan.classList.remove('bnp-val-empty');
             markDirty(hexSpan);
 
             // Update the swatch
@@ -237,6 +261,11 @@
         document.head.appendChild(link);
     }
 
+    // Quote a family name so names with digits or spaces work in CSS
+    function cssFontName(name) {
+        return '"' + name.replace(/["\\]/g, '\\$&') + '"';
+    }
+
     function updatePreviewCell(row) {
         var preview = row.querySelector('.bnp-preview');
         if (!preview) return;
@@ -254,7 +283,7 @@
         var fontDecoration = decorTrig  ? (decorTrig.dataset.value  || '') : '';
         var fontWeight  = weightEl ? weightEl.textContent.trim() : '';
 
-        preview.style.fontFamily    = fontFamily;
+        preview.style.fontFamily    = fontFamily === 'inherit' ? fontFamily : cssFontName(fontFamily);
         preview.style.fontStyle     = fontStyle   || '';
         preview.style.fontWeight    = (fontWeight && fontWeight !== '—') ? fontWeight : '';
         preview.style.textTransform = fontTransform  || '';
@@ -289,8 +318,15 @@
             value: el.dataset.value !== undefined ? el.dataset.value : el.textContent.trim()
         };
         var cell = el.closest('td');
-        if (cell) cell.classList.add('is-dirty');
+        if (cell) { cell.classList.add('is-dirty'); cell.classList.remove('is-invalid'); }
         showSaveBar();
+    }
+
+    // The table cell an edit belongs to
+    function cellFor(c) {
+        var el = document.querySelector('[data-type="' + c.type + '"][data-id="' + CSS.escape(c.id) + '"][data-field="' + c.field + '"][data-bp="' + (c.bp === 'desktop' ? '' : c.bp) + '"]')
+              || document.querySelector('[data-type="' + c.type + '"][data-id="' + CSS.escape(c.id) + '"][data-field="' + c.field + '"][data-bp="' + c.bp + '"]');
+        return el ? el.closest('td') : null;
     }
 
     document.addEventListener('keydown', function (e) {
@@ -341,6 +377,10 @@
         if (el.dataset.type === 'font' && (el.dataset.field === 'family' || el.dataset.field === 'weight')) {
             var row = el.closest('tr');
             if (row) updatePreviewCell(row);
+        }
+        if (el.dataset.type === 'color' && el.dataset.field === 'value') {
+            var swatch = el.closest('td').querySelector('.bnp-swatch-color');
+            if (swatch) swatch.style.background = el.textContent.trim();
         }
     });
 
@@ -430,14 +470,16 @@
         saveStatus.className = '';
         saveStatus.textContent = 'Saving\u2026';
 
+        // Edits made while the request is running stay unsaved
+        var sent    = Object.assign({}, dirty);
         var changes = { fonts: [], colors: [] };
-        Object.values(dirty).forEach(function (c) {
+        Object.values(sent).forEach(function (c) {
             if (c.type === 'font')  changes.fonts.push(c);
             if (c.type === 'color') changes.colors.push(c);
         });
 
         var form = new FormData();
-        form.append('action',  'bnp_save_globals');
+        form.append('action',  'binaryplane_gm_save_globals');
         form.append('nonce',   nonce);
         form.append('changes', JSON.stringify(changes));
 
@@ -446,13 +488,31 @@
             .then(function (res) {
                 saveBtn.disabled = false;
                 if (res.success) {
-                    dirty = {};
-                    document.querySelectorAll('td.is-dirty').forEach(function (td) {
-                        td.classList.remove('is-dirty');
+                    var refused = (res.data.rejected || []).concat(res.data.missing || []);
+                    var refusedCells = refused.map(cellFor);
+
+                    Object.keys(sent).forEach(function (k) {
+                        if (dirty[k] !== sent[k]) return; // edited again meanwhile
+                        var td = cellFor(sent[k]);
+                        if (refusedCells.indexOf(td) !== -1) return;
+                        delete dirty[k];
+                        if (td) td.classList.remove('is-dirty');
                     });
+                    refusedCells.forEach(function (td) { if (td) td.classList.add('is-invalid'); });
+
+                    if (refused.length) {
+                        saveStatus.className = 'is-error';
+                        saveStatus.textContent = (res.data.missing || []).length
+                            ? '\u26a0 Some items no longer exist in Elementor. Reload the page.'
+                            : '\u26a0 Saved, except ' + refused.length + ' value' + (refused.length !== 1 ? 's' : '') + ' that ' + (refused.length !== 1 ? 'are' : 'is') + ' not valid CSS';
+                        return;
+                    }
+                    if (Object.keys(dirty).length) { saveStatus.textContent = ''; return; }
+
                     saveStatus.className = 'is-success';
                     saveStatus.textContent = '\u2713 Saved successfully';
                     setTimeout(function () {
+                        if (Object.keys(dirty).length) return;
                         hideSaveBar();
                         saveStatus.textContent = '';
                     }, 2200);
@@ -469,7 +529,9 @@
     });
 
     discardBtn.addEventListener('click', function () {
-        if (confirm('Discard all unsaved changes?')) location.reload();
+        if (!confirm('Discard all unsaved changes?')) return;
+        dirty = {}; // so the browser does not ask a second time
+        location.reload();
     });
 
     /* ──────────────────────────────────────────────────
@@ -513,11 +575,16 @@
             var file = importFile.files[0];
             if (!file) return;
 
-            var format = file.name.endsWith('.csv') ? 'csv' : 'json';
+            if (file.size > 2097152) { alert('\u26a0 This file is too large. The limit is 2 MB.'); importFile.value = ''; return; }
+
+            var format = /\.csv$/i.test(file.name) ? 'csv' : 'json';
             var reader = new FileReader();
 
             reader.onload = function (e) {
-                var content = e.target.result;
+                // Older spreadsheet programs save CSV in the Windows encoding, not UTF-8
+                var content;
+                try { content = new TextDecoder('utf-8', { fatal: true }).decode(e.target.result); }
+                catch (err) { content = new TextDecoder('windows-1252').decode(e.target.result); }
 
                 // Quick client-side peek for preview info
                 var preview = bnpPreviewImport(content, format);
@@ -532,7 +599,7 @@
                 importConfirm.style.display = 'inline-flex';
             };
 
-            reader.readAsText(file);
+            reader.readAsArrayBuffer(file);
             importFile.value = ''; // reset so same file can be re-selected
         });
     }
@@ -551,8 +618,8 @@
             }
             if (format === 'csv') {
                 var lines   = content.split(/\r?\n/).filter(function(l){ return l.trim(); });
-                var fonts   = lines.filter(function(l){ return l.startsWith('bnp_type:fonts');  }).length;
-                var colors  = lines.filter(function(l){ return l.startsWith('bnp_type:colors'); }).length;
+                var fonts   = lines.filter(function(l){ return /^\"?bnp_type:fonts/.test(l); }).length;
+                var colors  = lines.filter(function(l){ return /^\"?bnp_type:colors/.test(l); }).length;
                 var parts   = [];
                 if (fonts)  parts.push('font styles');
                 if (colors) parts.push('colors');
@@ -571,7 +638,7 @@
             importStatus.textContent = 'Importing\u2026';
 
             var form = new FormData();
-            form.append('action',  'bnp_import_globals');
+            form.append('action',  'binaryplane_gm_import_globals');
             form.append('nonce',   nonce);
             form.append('content', pendingImport.content);
             form.append('format',  pendingImport.format);
@@ -748,7 +815,10 @@
             flatList = buildFlat(query);
 
             if (!flatList.length) {
-                list.innerHTML = '<div class="bnp-fd-empty">No fonts match \u201c' + (query || '') + '\u201d</div>';
+                var none = document.createElement('div');
+                none.className   = 'bnp-fd-empty';
+                none.textContent = 'No fonts match \u201c' + (query || '') + '\u201d';
+                list.appendChild(none);
                 return;
             }
 
@@ -840,6 +910,13 @@
     var bulkCancel = document.getElementById('bnp-bulk-cancel');
     var checkAll   = document.getElementById('bnp-check-all');
 
+    // Drop unsaved edits of a deleted item
+    function forgetEdits(id) {
+        Object.keys(dirty).forEach(function (k) {
+            if (dirty[k].id === id) delete dirty[k];
+        });
+    }
+
     function getChecked() {
         return Array.from(document.querySelectorAll('.bnp-row-check:checked'));
     }
@@ -856,7 +933,7 @@
         }
         // Sync select-all indeterminate state
         if (checkAll) {
-            var total = document.querySelectorAll('.bnp-row-check').length;
+            var total = document.querySelectorAll('.bnp-row-check:not(:disabled)').length;
             checkAll.indeterminate = (n > 0 && n < total);
             checkAll.checked = (n === total && total > 0);
         }
@@ -865,7 +942,7 @@
     // Select-all toggle
     if (checkAll) {
         checkAll.addEventListener('change', function () {
-            document.querySelectorAll('.bnp-row-check').forEach(function (cb) {
+            document.querySelectorAll('.bnp-row-check:not(:disabled)').forEach(function (cb) {
                 cb.checked = checkAll.checked;
                 cb.closest('tr').classList.toggle('is-selected', checkAll.checked);
             });
@@ -909,33 +986,26 @@
             bulkDelete.disabled = true;
 
             var rows     = checked.map(function (cb) { return cb.closest('tr'); });
-            var payloads = checked.map(function (cb) { return { type: cb.dataset.type, id: cb.dataset.id }; });
+            var ids = checked.map(function (cb) { return cb.dataset.id; });
 
             rows.forEach(function (r) { r.classList.add('bnp-deleting'); });
 
-            var promises = payloads.map(function (p) {
-                var f = new FormData();
-                f.append('action', 'bnp_delete_global');
-                f.append('nonce',  nonce);
-                f.append('type',   p.type);
-                f.append('id',     p.id);
-                return fetch(ajaxUrl, { method: 'POST', body: f }).then(function (r) { return r.json(); });
-            });
+            // One request for all of them: parallel requests would overwrite each other
+            var form = new FormData();
+            form.append('action', 'binaryplane_gm_delete_global');
+            form.append('nonce',  nonce);
+            form.append('type',   checked[0].dataset.type);
+            form.append('ids',    JSON.stringify(ids));
 
-            Promise.all(promises).then(function (results) {
+            fetch(ajaxUrl, { method: 'POST', body: form }).then(function (r) { return r.json(); }).then(function (res) {
                 bulkDelete.disabled = false;
-                results.forEach(function (res, i) {
-                    if (res.success) {
-                        // Clean up dirty state for this id
-                        var id = payloads[i].id;
-                        Object.keys(dirty).forEach(function (k) {
-                            if (dirty[k] && dirty[k].id === id) delete dirty[k];
-                        });
-                        rows[i].remove();
-                    } else {
-                        rows[i].classList.remove('bnp-deleting');
-                    }
+                var deleted = res.success ? res.data.deleted : [];
+                rows.forEach(function (row, i) {
+                    if (deleted.indexOf(ids[i]) === -1) { row.classList.remove('bnp-deleting'); return; }
+                    forgetEdits(ids[i]);
+                    row.remove();
                 });
+                if (!res.success) alert('\u26a0 ' + (res.data || 'Could not delete'));
                 syncBulkBar();
                 if (Object.keys(dirty).length === 0) hideSaveBar();
             }).catch(function () {
@@ -964,18 +1034,19 @@
         var ce = 'contenteditable="true" spellcheck="false"';
         var da = 'data-type="font" data-id="' + eH + '"';
         var fam = (d.family && d.family !== '—') ? d.family : '';
+        var weight = (d.desktop && d.desktop.weight && d.desktop.weight !== '—') ? d.desktop.weight : '';
 
         function fv(v) { return (!v || v === '—') ? '—' : v; }
         function ec(v) { return (!v || v === '—') ? ' class="bnp-val-empty"' : ''; }
 
         var html = '<tr class="bnp-font-row" data-new-row="1">';
         html += '<td class="col-check"><input type="checkbox" class="bnp-row-check" data-type="font" data-id="' + eH + '"></td>';
-        var previewStyle = 'font-family:' + escH(fam || 'inherit') + ';';
+        var previewStyle = 'font-family:' + escH(fam ? cssFontName(fam) : 'inherit') + ';';
         if (d.style      && d.style      !== '—') previewStyle += 'font-style:'      + escH(d.style)      + ';';
-        if (d.weight && d.weight !== '—') previewStyle += 'font-weight:' + escH(d.weight) + ';';
+        if (weight) previewStyle += 'font-weight:' + escH(weight) + ';';
         if (d.transform  && d.transform  !== '—') previewStyle += 'text-transform:'  + escH(d.transform)  + ';';
         if (d.decoration && d.decoration !== '—') previewStyle += 'text-decoration:' + escH(d.decoration) + ';';
-        html += '<td style="vertical-align:middle;"><button class="bnp-preview" type="button" title="Click to preview font" style="' + previewStyle + '" data-font-family="' + escH(fam) + '" data-font-label="' + escH(d.label || '') + '" data-font-style="' + escH(d.style || '') + '" data-font-transform="' + escH(d.transform || '') + '" data-font-decoration="' + escH(d.decoration || '') + '" data-font-weight="' + escH(d.weight || '') + '" data-font-size="' + escH((d.desktop && d.desktop.size) || '') + '">Aa</button></td>';
+        html += '<td style="vertical-align:middle;"><button class="bnp-preview" type="button" title="Click to preview font" style="' + previewStyle + '" data-font-family="' + escH(fam) + '" data-font-label="' + escH(d.label || '') + '" data-font-style="' + escH(d.style || '') + '" data-font-transform="' + escH(d.transform || '') + '" data-font-decoration="' + escH(d.decoration || '') + '" data-font-weight="' + escH(weight) + '" data-font-size="' + escH((d.desktop && d.desktop.size) || '') + '">Aa</button></td>';
         html += '<td><span ' + ce + ' ' + da + ' data-field="name" data-bp="">' + escH(d.label || 'New Font Style') + '</span></td>';
         html += '<td class="col-id"><span class="bnp-id">' + eH + '</span></td>';
         html += '<td><span ' + ce + ' ' + da + ' data-field="family" data-bp="" contenteditable="false" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:3px 8px 3px 6px;border:1px solid #dcdcde;border-radius:4px;background:#fafafa;min-width:110px;">' + escH(fam || '—') + '</span></td>';
@@ -990,7 +1061,7 @@
             html += '<td><span class="bnp-select-trigger" ' + da + ' data-field="' + f + '" data-bp="" data-value="' + escH(cur) + '">' + escH(entry[1]) + '</span></td>';
         });
         // Flat weight (not per-breakpoint)
-        html += '<td><span ' + ce + ' ' + da + ' data-field="weight" data-bp=""' + ec(d.weight) + '>' + escH(fv(d.weight)) + '</span></td>';
+        html += '<td><span ' + ce + ' ' + da + ' data-field="weight" data-bp=""' + ec(weight) + '>' + escH(fv(weight)) + '</span></td>';
         bpMap.forEach(function (b) {
             var bpData = d[b.bp] || {};
             rFields.forEach(function (f) {
@@ -1017,7 +1088,7 @@
             '<button class="bnp-swatch-wrap" title="Pick color" type="button">' +
             '<span class="bnp-swatch-color" style="display:block;width:24px;height:24px;border-radius:4px;border:1px solid rgba(0,0,0,.12);' + bg + '"></span>' +
             '</button>' +
-            '<span ' + ce + ' class="bnp-hex" ' + da + ' data-field="value" data-bp=""' + (hex ? '' : ' class="bnp-val-empty"') + '>' + escH(hex || '—') + '</span>' +
+            '<span ' + ce + ' class="bnp-hex' + (hex ? '' : ' bnp-val-empty') + '" ' + da + ' data-field="value" data-bp="">' + escH(hex || '—') + '</span>' +
             '</div></td>';
         html += '</tr>';
         return html;
@@ -1031,7 +1102,7 @@
             if (label) label.className = 'dashicons dashicons-update bnp-spin';
 
             var form = new FormData();
-            form.append('action', 'bnp_add_global');
+            form.append('action', 'binaryplane_gm_add_global');
             form.append('nonce',  nonce);
             form.append('type',   type);
 
@@ -1047,7 +1118,7 @@
                     if (!tbody) return;
 
                     // Inject new row
-                    var html = type === 'font' ? buildFontRow(newId) : buildColorRow(newId);
+                    var html = type === 'font' ? buildFontRow(newId, res.data) : buildColorRow(newId, res.data);
                     tbody.insertAdjacentHTML('beforeend', html);
 
                     var newRow  = tbody.lastElementChild;
@@ -1124,7 +1195,10 @@
             var el = document.createElement('div');
             el.className = 'bnp-ctx-item' + (item.danger ? ' is-danger' : '');
             el.setAttribute('role', 'menuitem');
-            el.innerHTML = '<span class="dashicons ' + item.icon + '"></span>' + item.label;
+            var icon = document.createElement('span');
+            icon.className = 'dashicons ' + item.icon;
+            el.appendChild(icon);
+            el.appendChild(document.createTextNode(item.label));
             el.addEventListener('click', function () { closeCtx(); item.action(); });
             menu.appendChild(el);
         });
@@ -1158,16 +1232,19 @@
                 var sel = bp
                     ? row.querySelector('[data-field="' + field + '"][data-bp="' + bp + '"]')
                     : row.querySelector('[data-field="' + field + '"][data-bp=""]');
-                return sel ? sel.textContent.trim() : '';
+                if (!sel) return '';
+                var v = sel.dataset.value !== undefined ? sel.dataset.value : sel.textContent.trim();
+                return v === '\u2014' ? '' : v;
             };
             data.family = f('family'); data.style = f('style');
             data.transform = f('transform'); data.decoration = f('decoration');
             ['desktop','tablet','mobile'].forEach(function (bp) {
                 data[bp] = {};
-                ['size','weight','line_height','letter_spacing','word_spacing'].forEach(function (k) {
+                ['size','line_height','letter_spacing','word_spacing'].forEach(function (k) {
                     data[bp][k] = f(k, bp);
                 });
             });
+            data.desktop.weight = f('weight');
         } else {
             var hexEl = row.querySelector('[data-field="value"]');
             data.value = hexEl ? hexEl.textContent.trim() : '';
@@ -1179,7 +1256,7 @@
         if (!confirm('Delete \u201c' + name + '\u201d?\nThis cannot be undone.')) return;
         row.classList.add('bnp-deleting');
         var form = new FormData();
-        form.append('action', 'bnp_delete_global');
+        form.append('action', 'binaryplane_gm_delete_global');
         form.append('nonce',  nonce);
         form.append('type',   type);
         form.append('id',     id);
@@ -1187,9 +1264,7 @@
             .then(function (r) { return r.json(); })
             .then(function (res) {
                 if (res.success) {
-                    Object.keys(dirty).forEach(function (k) {
-                        if (dirty[k] && dirty[k].id === id) delete dirty[k];
-                    });
+                    forgetEdits(id);
                     row.remove(); syncBulkBar();
                     if (Object.keys(dirty).length === 0) hideSaveBar();
                 } else {
@@ -1197,12 +1272,15 @@
                     alert('\u26a0 ' + (res.data || 'Could not delete'));
                 }
             })
-            .catch(function () { row.classList.remove('bnp-deleting'); });
+            .catch(function () {
+                row.classList.remove('bnp-deleting');
+                alert('\u26a0 Network error \u2014 please try again');
+            });
     }
 
     function duplicateRow(sourceRow, type, id) {
         var form = new FormData();
-        form.append('action', 'bnp_duplicate_global');
+        form.append('action', 'binaryplane_gm_duplicate_global');
         form.append('nonce',  nonce);
         form.append('type',   type);
         form.append('id',     id);
@@ -1225,7 +1303,8 @@
                     if (fam) updatePreviewCell(newRow);
                 }
                 applyScreenOpts();
-            });
+            })
+            .catch(function () { alert('\u26a0 Network error \u2014 please try again'); });
     }
 
     document.addEventListener('contextmenu', function (e) {
@@ -1241,6 +1320,8 @@
         var nameEl = row.querySelector('[data-field="name"]');
         var name   = nameEl ? nameEl.textContent.trim() : id;
 
+        var builtin = checkEl.disabled; // Elementor's own styles cannot be deleted
+
         var items = [
             {
                 icon: 'dashicons-admin-page',
@@ -1248,7 +1329,7 @@
                 action: function () { duplicateRow(row, type, id); }
             },
             'sep',
-            {
+            !builtin && {
                 icon: checkEl.checked ? 'dashicons-minus' : 'dashicons-yes',
                 label: checkEl.checked ? 'Deselect row' : 'Select row',
                 action: function () {
@@ -1257,13 +1338,13 @@
                     syncBulkBar();
                 }
             },
-            'sep',
+            !builtin && 'sep',
             {
                 icon: 'dashicons-clipboard',
                 label: 'Copy ID',
                 action: function () { copyToClipboard(id, 'ID copied'); }
             }
-        ];
+        ].filter(Boolean);
 
         if (type === 'font') {
             var famEl  = row.querySelector('[data-field="family"]');
@@ -1295,13 +1376,15 @@
             action: function () { copyRowAsJson(row, type, id, name); }
         });
 
-        items.push('sep');
-        items.push({
-            icon: 'dashicons-trash',
-            label: 'Delete',
-            danger: true,
-            action: function () { deleteSingleRow(type, id, name, row); }
-        });
+        if (!builtin) {
+            items.push('sep');
+            items.push({
+                icon: 'dashicons-trash',
+                label: 'Delete',
+                danger: true,
+                action: function () { deleteSingleRow(type, id, name, row); }
+            });
+        }
 
         // Inject items registered by addons (typography finder, color finder, etc.)
         if (window.bnpCtxExtensions.length) {
@@ -1553,7 +1636,7 @@
                 var el = document.createElement('div');
                 el.className       = 'bnp-fmp-fl-item';
                 el.dataset.font    = item.name;
-                el.style.fontFamily = '\'' + item.name.replace(/'/g, "\\'") + '\', sans-serif';
+                el.style.fontFamily = cssFontName(item.name) + ', sans-serif';
                 el.textContent     = item.name;
                 frag.appendChild(el);
             }
@@ -1691,7 +1774,13 @@
                 var defUnit = unitSel ? unitSel.dataset.defaultUnit : 'px';
                 var parsed  = fmpParseValUnit(stored, defUnit);
                 inp.value = parsed.val;
-                if (unitSel) unitSel.value = parsed.unit;
+                if (unitSel) {
+                    // Offer units the list does not have (vh, %, ch…) when the saved value uses one
+                    if (!Array.from(unitSel.options).some(function (o) { return o.value === parsed.unit; })) {
+                        unitSel.add(new Option(parsed.unit, parsed.unit), unitSel.options.length - 1);
+                    }
+                    unitSel.value = parsed.unit;
+                }
                 fmpSetInputNumericMode(inp, parsed.unit);
                 fmpInputToSlider(inp);
             });
@@ -1965,9 +2054,10 @@
             if (!fmpSourceRow) { closeFontModal(); return; }
             var row = fmpSourceRow;
 
+            // Only what was changed here is marked as edited
             // Family
             var famSpan = row.querySelector('[data-field="family"]');
-            if (famSpan) {
+            if (famSpan && fmpState.family !== fmpSavedState.family) {
                 famSpan.textContent = fmpState.family || '—';
                 markDirty(famSpan);
             }
@@ -1975,7 +2065,7 @@
             // Style / Transform / Decoration
             ['style', 'transform', 'decoration'].forEach(function (field) {
                 var trig = row.querySelector('[data-field="' + field + '"]');
-                if (!trig) return;
+                if (!trig || fmpState[field] === fmpSavedState[field]) return;
                 var val   = fmpState[field] || '';
                 var label = (fmpFlatLabels[field] && fmpFlatLabels[field][val] !== undefined)
                     ? fmpFlatLabels[field][val] : (val || '—');
@@ -1986,7 +2076,7 @@
 
             // Flat weight
             var wEl = row.querySelector('[data-field="weight"][data-bp=""]');
-            if (wEl) {
+            if (wEl && fmpState.weight !== fmpSavedState.weight) {
                 var wv = fmpState.weight || '';
                 wEl.textContent = wv || '—';
                 wEl.classList.toggle('bnp-val-empty', !wv);
@@ -1997,7 +2087,7 @@
             ['desktop', 'tablet', 'mobile'].forEach(function (bp) {
                 ['size', 'line_height', 'letter_spacing', 'word_spacing'].forEach(function (f) {
                     var el = row.querySelector('[data-field="' + f + '"][data-bp="' + bp + '"]');
-                    if (!el) return;
+                    if (!el || fmpState.bp[bp][f] === fmpSavedState.bp[bp][f]) return;
                     var v = fmpState.bp[bp][f] || '';
                     el.textContent = v || '—';
                     el.classList.toggle('bnp-val-empty', !v);
@@ -2027,7 +2117,7 @@
     ────────────────────────────────────────────────── */
 
     window.bnpOpenFontById = function (fontId) {
-        var chk = document.querySelector('.bnp-row-check[data-type="font"][data-id="' + fontId + '"]');
+        var chk = document.querySelector('.bnp-row-check[data-type="font"][data-id="' + CSS.escape(fontId) + '"]');
         var btn = chk && chk.closest('tr') ? chk.closest('tr').querySelector('.bnp-preview') : null;
         if (btn) openFontModal(btn);
     };
