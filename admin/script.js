@@ -100,13 +100,13 @@
         var hex6 = rgbaToHex6(rgba.r, rgba.g, rgba.b);
 
         var pop = document.createElement('div');
-        pop.className = 'bnp-color-popover';
+        pop.className = 'bnp-ui bnp-color-popover';
         pop.innerHTML =
-            '<div class="bnp-cp-header">Color Picker</div>' +
-            '<div class="bnp-cp-preview-bar"></div>' +
+            '<div class="bnp-cp-header"></div>' +
+            '<div class="bnp-cp-preview"><div class="bnp-cp-preview-bar"></div></div>' +
             '<div class="bnp-cp-body">' +
                 '<div class="bnp-cp-row">' +
-                    '<label class="bnp-cp-label">Visual</label>' +
+                    '<label class="bnp-cp-label">Pick</label>' +
                     '<input class="bnp-cp-native" type="color" >' +
                 '</div>' +
                 '<div class="bnp-cp-row">' +
@@ -118,13 +118,13 @@
                     '<input class="bnp-cp-rgba" type="text" spellcheck="false" placeholder="rgba(255, 255, 255, 1)">' +
                 '</div>' +
                 '<div class="bnp-cp-row">' +
-                    '<label class="bnp-cp-label">Alpha</label>' +
+                    '<label class="bnp-cp-label">Opacity</label>' +
                     '<div class="bnp-cp-alpha-wrap">' +
                         '<input class="bnp-cp-alpha" type="range" min="0" max="1" step="0.01">' +
                         '<span class="bnp-cp-alpha-val"></span>' +
                     '</div>' +
                 '</div>' +
-                '<button class="bnp-cp-apply bnp-btn bnp-btn--primary">Apply</button>' +
+                '<button class="bnp-cp-apply bnp-btn bnp-btn--primary" type="button">Apply to table</button>' +
             '</div>';
 
         var nativeInput = pop.querySelector('.bnp-cp-native');
@@ -135,6 +135,8 @@
         var previewBar  = pop.querySelector('.bnp-cp-preview-bar');
 
         // Set as properties, never as HTML: the stored value may come from an imported file
+        var nameEl = swatchWrap.closest('tr').querySelector('[data-field="name"]');
+        pop.querySelector('.bnp-cp-header').textContent = (nameEl && nameEl.textContent.trim()) || 'Color';
         nativeInput.value    = hex6;
         hexInput.value       = parsed ? currentHex : '';
         rgbaInput.value      = parsed ? toRgbaString(rgba.r, rgba.g, rgba.b, rgba.a) : '';
@@ -143,6 +145,7 @@
 
         function updatePreview(hex) {
             previewBar.style.background = hex;
+            alphaInput.style.setProperty('--fmp-pct', (alphaInput.value * 100) + '%');
         }
         updatePreview(currentHex);
 
@@ -417,7 +420,7 @@
 
         var cur  = trigger.dataset.value || '';
         var drop = document.createElement('div');
-        drop.className = 'bnp-simple-dropdown';
+        drop.className = 'bnp-ui bnp-simple-dropdown';
 
         opts.forEach(function (o) {
             var item = document.createElement('div');
@@ -462,13 +465,31 @@
        SAVE BAR
     ────────────────────────────────────────────────── */
 
-    function showSaveBar() { saveBar.classList.add('is-visible'); }
-    function hideSaveBar()  { saveBar.classList.remove('is-visible'); }
+    var saveMsg = document.getElementById('bnp-save-bar-msg');
+
+    // state: '' (buttons), 'saving' (dots), 'saved' (tick) or 'problem' (reason and buttons)
+    function setSaveState(state, text) {
+        saveBar.dataset.state  = state;
+        saveStatus.textContent = text || '';
+    }
+
+    function showSaveBar() {
+        var n = Object.keys(dirty).length;
+        saveMsg.textContent = n + ' unsaved change' + (n !== 1 ? 's' : '');
+        if (saveBar.dataset.state !== 'saving') setSaveState('');
+        saveBar.classList.add('is-visible');
+    }
+
+    function hideSaveBar() { saveBar.classList.remove('is-visible'); }
+
+    // After rows are deleted, their edits no longer count
+    function syncSaveBar() {
+        if (Object.keys(dirty).length) showSaveBar(); else hideSaveBar();
+    }
 
     saveBtn.addEventListener('click', function () {
         saveBtn.disabled = true;
-        saveStatus.className = '';
-        saveStatus.textContent = 'Saving\u2026';
+        setSaveState('saving', 'Saving\u2026');
 
         // Edits made while the request is running stay unsaved
         var sent    = Object.assign({}, dirty);
@@ -501,37 +522,33 @@
                     refusedCells.forEach(function (td) { if (td) td.classList.add('is-invalid'); });
 
                     if (refused.length) {
-                        saveStatus.className = 'is-error';
-                        saveStatus.textContent = (res.data.missing || []).length
-                            ? '\u26a0 Some items no longer exist in Elementor. Reload the page.'
-                            : '\u26a0 Saved, except ' + refused.length + ' value' + (refused.length !== 1 ? 's' : '') + ' that ' + (refused.length !== 1 ? 'are' : 'is') + ' not valid CSS';
+                        setSaveState('problem', (res.data.missing || []).length
+                            ? 'Some items no longer exist in Elementor. Reload the page.'
+                            : 'Saved, except ' + refused.length + ' value' + (refused.length !== 1 ? 's' : '') + ' that ' + (refused.length !== 1 ? 'are' : 'is') + ' not valid CSS');
                         return;
                     }
-                    if (Object.keys(dirty).length) { saveStatus.textContent = ''; return; }
+                    if (Object.keys(dirty).length) { setSaveState(''); showSaveBar(); return; }
 
-                    saveStatus.className = 'is-success';
-                    saveStatus.textContent = '\u2713 Saved successfully';
+                    setSaveState('saved', 'Saved');
                     setTimeout(function () {
-                        if (Object.keys(dirty).length) return;
-                        hideSaveBar();
-                        saveStatus.textContent = '';
+                        if (!Object.keys(dirty).length) hideSaveBar();
                     }, 2200);
                 } else {
-                    saveStatus.className = 'is-error';
-                    saveStatus.textContent = '\u26a0 ' + (res.data || 'Could not save');
+                    setSaveState('problem', res.data || 'Could not save');
                 }
             })
             .catch(function () {
                 saveBtn.disabled = false;
-                saveStatus.className = 'is-error';
-                saveStatus.textContent = '\u26a0 Network error \u2014 please try again';
+                setSaveState('problem', 'Could not reach the site. Try again.');
             });
     });
 
     discardBtn.addEventListener('click', function () {
-        if (!confirm('Discard all unsaved changes?')) return;
-        dirty = {}; // so the browser does not ask a second time
-        location.reload();
+        askFirst({ title: 'Discard all unsaved changes?', text: 'The table goes back to what is saved in Elementor.', yes: 'Discard' }).then(function (sure) {
+            if (!sure) return;
+            dirty = {}; // so the browser does not ask a second time
+            location.reload();
+        });
     });
 
     /* ──────────────────────────────────────────────────
@@ -575,7 +592,7 @@
             var file = importFile.files[0];
             if (!file) return;
 
-            if (file.size > 2097152) { alert('\u26a0 This file is too large. The limit is 2 MB.'); importFile.value = ''; return; }
+            if (file.size > 2097152) { showToast('This file is too large. The limit is 2 MB.', true); importFile.value = ''; return; }
 
             var format = /\.csv$/i.test(file.name) ? 'csv' : 'json';
             var reader = new FileReader();
@@ -649,20 +666,20 @@
                     importConfirm.disabled = false;
                     if (res.success) {
                         importStatus.className  = 'is-success';
-                        importStatus.textContent = '\u2713 ' + res.data.message;
+                        importStatus.textContent = res.data.message;
                         importConfirm.style.display = 'none';
                         pendingImport = null;
                         // Reload after short delay so table reflects changes
                         setTimeout(function () { location.reload(); }, 1800);
                     } else {
                         importStatus.className  = 'is-error';
-                        importStatus.textContent = '\u26a0 ' + (res.data || 'Import failed');
+                        importStatus.textContent = res.data || 'Import failed';
                     }
                 })
                 .catch(function () {
                     importConfirm.disabled = false;
                     importStatus.className  = 'is-error';
-                    importStatus.textContent = '\u26a0 Network error \u2014 please try again';
+                    importStatus.textContent = 'Could not reach the site. Try again.';
                 });
         });
     }
@@ -715,7 +732,7 @@
         var current = familySpan.textContent.trim();
 
         var drop = document.createElement('div');
-        drop.className = 'bnp-font-dropdown';
+        drop.className = 'bnp-ui bnp-font-dropdown';
         drop.innerHTML =
             '<input class="bnp-fd-search" type="text" placeholder="Search fonts\u2026" autocomplete="off">' +
             '<div class="bnp-fd-list"></div>';
@@ -978,41 +995,48 @@
             var names = checked.map(function (cb) {
                 var row = cb.closest('tr');
                 var nameEl = row.querySelector('[data-field="name"]');
-                return '\u2022 ' + (nameEl ? nameEl.textContent.trim() : cb.dataset.id);
+                return nameEl ? nameEl.textContent.trim() : cb.dataset.id;
             });
 
-            if (!confirm('Delete ' + checked.length + ' item' + (checked.length !== 1 ? 's' : '') + '?\n\n' + names.join('\n') + '\n\nThis cannot be undone.')) return;
+            askFirst({
+                title: 'Delete ' + checked.length + ' item' + (checked.length !== 1 ? 's' : '') + '?',
+                text:  'This cannot be undone.',
+                list:  names,
+                yes:   'Delete'
+            }).then(function (sure) { if (sure) deleteRows(checked); });
+        });
+    }
 
-            bulkDelete.disabled = true;
+    function deleteRows(checked) {
+        bulkDelete.disabled = true;
 
-            var rows     = checked.map(function (cb) { return cb.closest('tr'); });
-            var ids = checked.map(function (cb) { return cb.dataset.id; });
+        var rows     = checked.map(function (cb) { return cb.closest('tr'); });
+        var ids = checked.map(function (cb) { return cb.dataset.id; });
 
-            rows.forEach(function (r) { r.classList.add('bnp-deleting'); });
+        rows.forEach(function (r) { r.classList.add('bnp-deleting'); });
 
-            // One request for all of them: parallel requests would overwrite each other
-            var form = new FormData();
-            form.append('action', 'binaryplane_gm_delete_global');
-            form.append('nonce',  nonce);
-            form.append('type',   checked[0].dataset.type);
-            form.append('ids',    JSON.stringify(ids));
+        // One request for all of them: parallel requests would overwrite each other
+        var form = new FormData();
+        form.append('action', 'binaryplane_gm_delete_global');
+        form.append('nonce',  nonce);
+        form.append('type',   checked[0].dataset.type);
+        form.append('ids',    JSON.stringify(ids));
 
-            fetch(ajaxUrl, { method: 'POST', body: form }).then(function (r) { return r.json(); }).then(function (res) {
-                bulkDelete.disabled = false;
-                var deleted = res.success ? res.data.deleted : [];
-                rows.forEach(function (row, i) {
-                    if (deleted.indexOf(ids[i]) === -1) { row.classList.remove('bnp-deleting'); return; }
-                    forgetEdits(ids[i]);
-                    row.remove();
-                });
-                if (!res.success) alert('\u26a0 ' + (res.data || 'Could not delete'));
-                syncBulkBar();
-                if (Object.keys(dirty).length === 0) hideSaveBar();
-            }).catch(function () {
-                bulkDelete.disabled = false;
-                rows.forEach(function (r) { r.classList.remove('bnp-deleting'); });
-                alert('\u26a0 Network error \u2014 please try again');
+        fetch(ajaxUrl, { method: 'POST', body: form }).then(function (r) { return r.json(); }).then(function (res) {
+            bulkDelete.disabled = false;
+            var deleted = res.success ? res.data.deleted : [];
+            rows.forEach(function (row, i) {
+                if (deleted.indexOf(ids[i]) === -1) { row.classList.remove('bnp-deleting'); return; }
+                forgetEdits(ids[i]);
+                row.remove();
             });
+            if (!res.success) showToast(res.data || 'Could not delete', true);
+            syncBulkBar();
+            syncSaveBar();
+        }).catch(function () {
+            bulkDelete.disabled = false;
+            rows.forEach(function (r) { r.classList.remove('bnp-deleting'); });
+            showToast('Could not reach the site. Try again.', true);
         });
     }
 
@@ -1046,10 +1070,10 @@
         if (weight) previewStyle += 'font-weight:' + escH(weight) + ';';
         if (d.transform  && d.transform  !== '—') previewStyle += 'text-transform:'  + escH(d.transform)  + ';';
         if (d.decoration && d.decoration !== '—') previewStyle += 'text-decoration:' + escH(d.decoration) + ';';
-        html += '<td style="vertical-align:middle;"><button class="bnp-preview" type="button" title="Click to preview font" style="' + previewStyle + '" data-font-family="' + escH(fam) + '" data-font-label="' + escH(d.label || '') + '" data-font-style="' + escH(d.style || '') + '" data-font-transform="' + escH(d.transform || '') + '" data-font-decoration="' + escH(d.decoration || '') + '" data-font-weight="' + escH(weight) + '" data-font-size="' + escH((d.desktop && d.desktop.size) || '') + '">Aa</button></td>';
-        html += '<td><span ' + ce + ' ' + da + ' data-field="name" data-bp="">' + escH(d.label || 'New Font Style') + '</span></td>';
+        html += '<td class="col-preview"><button class="bnp-preview" type="button" title="Open this font" style="' + previewStyle + '" data-font-family="' + escH(fam) + '" data-font-label="' + escH(d.label || '') + '" data-font-style="' + escH(d.style || '') + '" data-font-transform="' + escH(d.transform || '') + '" data-font-decoration="' + escH(d.decoration || '') + '" data-font-weight="' + escH(weight) + '" data-font-size="' + escH((d.desktop && d.desktop.size) || '') + '">Aa</button></td>';
+        html += '<td class="col-name"><span ' + ce + ' ' + da + ' data-field="name" data-bp="">' + escH(d.label || 'New Font Style') + '</span></td>';
         html += '<td class="col-id"><span class="bnp-id">' + eH + '</span></td>';
-        html += '<td><span ' + ce + ' ' + da + ' data-field="family" data-bp="" contenteditable="false" style="cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:3px 8px 3px 6px;border:1px solid #dcdcde;border-radius:4px;background:#fafafa;min-width:110px;">' + escH(fam || '—') + '</span></td>';
+        html += '<td><span ' + ce + ' ' + da + ' data-field="family" data-bp="">' + escH(fam || '—') + '</span></td>';
         var buildFlatOpts = {
             style:      [['', '\u2014'], ['normal', 'Normal'], ['italic', 'Italic'], ['oblique', 'Oblique']],
             transform:  [['', '\u2014'], ['none', 'None'], ['capitalize', 'Capitalize'], ['uppercase', 'Uppercase'], ['lowercase', 'Lowercase']],
@@ -1082,11 +1106,11 @@
         var bg  = hex ? 'background:' + escH(hex) + ';' : 'background:#fff;';
         var html = '<tr data-new-row="1">';
         html += '<td class="col-check"><input type="checkbox" class="bnp-row-check" data-type="color" data-id="' + eH + '"></td>';
-        html += '<td><span ' + ce + ' ' + da + ' data-field="name" data-bp="">' + escH(d.label || 'New Color') + '</span></td>';
+        html += '<td class="col-name"><span ' + ce + ' ' + da + ' data-field="name" data-bp="">' + escH(d.label || 'New Color') + '</span></td>';
         html += '<td class="col-id"><span class="bnp-id">' + eH + '</span></td>';
         html += '<td><div class="bnp-color-cell">' +
             '<button class="bnp-swatch-wrap" title="Pick color" type="button">' +
-            '<span class="bnp-swatch-color" style="display:block;width:24px;height:24px;border-radius:4px;border:1px solid rgba(0,0,0,.12);' + bg + '"></span>' +
+            '<span class="bnp-swatch-color" style="' + bg + '"></span>' +
             '</button>' +
             '<span ' + ce + ' class="bnp-hex' + (hex ? '' : ' bnp-val-empty') + '" ' + da + ' data-field="value" data-bp="">' + escH(hex || '—') + '</span>' +
             '</div></td>';
@@ -1111,7 +1135,7 @@
                 .then(function (res) {
                     btn.disabled = false;
                     if (label) label.className = 'dashicons dashicons-plus-alt2';
-                    if (!res.success) { alert('\u26a0 ' + (res.data || 'Could not add item')); return; }
+                    if (!res.success) { showToast(res.data || 'Could not add item', true); return; }
 
                     var newId  = res.data.id;
                     var tbody  = document.querySelector('.bnp-table tbody');
@@ -1142,7 +1166,7 @@
                 .catch(function () {
                     btn.disabled = false;
                     if (label) label.className = 'dashicons dashicons-plus-alt2';
-                    alert('\u26a0 Network error \u2014 please try again');
+                    showToast('Could not reach the site. Try again.', true);
                 });
         });
     });
@@ -1151,11 +1175,12 @@
        TOAST NOTIFICATION
     ────────────────────────────────────────────────── */
 
-    function showToast(msg) {
+    function showToast(msg, isError) {
         var prev = document.querySelector('.bnp-toast');
         if (prev) prev.remove();
         var t = document.createElement('div');
-        t.className = 'bnp-toast';
+        t.className = 'bnp-ui bnp-toast' + (isError ? ' bnp-toast--error' : '');
+        t.setAttribute('role', isError ? 'alert' : 'status');
         t.textContent = msg;
         document.body.appendChild(t);
         requestAnimationFrame(function () {
@@ -1163,7 +1188,47 @@
             setTimeout(function () {
                 t.classList.remove('is-visible');
                 setTimeout(function () { t.remove(); }, 220);
-            }, 2400);
+            }, isError ? 6000 : 2400);
+        });
+    }
+
+    /* ──────────────────────────────────────────────────
+       QUESTIONS  (before deleting or discarding)
+    ────────────────────────────────────────────────── */
+
+    // Resolves to true for the red button, false for Cancel or Escape
+    function askFirst(q) {
+        return new Promise(function (resolve) {
+            var dlg = document.createElement('dialog');
+            dlg.className = 'bnp-ui bnp-dialog';
+            dlg.setAttribute('aria-labelledby', 'bnp-dialog-title');
+            dlg.innerHTML =
+                '<h2 class="bnp-dialog-title" id="bnp-dialog-title"></h2>' +
+                '<p class="bnp-dialog-text"></p>' +
+                '<form method="dialog" class="bnp-dialog-actions">' +
+                    '<button class="bnp-btn bnp-btn--secondary" value="no">Cancel</button>' +
+                    '<button class="bnp-btn bnp-btn--danger" value="yes"></button>' +
+                '</form>';
+            // As text, never as HTML: names may come from an imported file
+            dlg.querySelector('.bnp-dialog-title').textContent = q.title;
+            dlg.querySelector('.bnp-dialog-text').textContent  = q.text;
+            dlg.querySelector('.bnp-btn--danger').textContent  = q.yes;
+            if (q.list) {
+                var ul = document.createElement('ul');
+                ul.className = 'bnp-dialog-list';
+                q.list.forEach(function (name) {
+                    var li = document.createElement('li');
+                    li.textContent = name;
+                    ul.appendChild(li);
+                });
+                dlg.insertBefore(ul, dlg.querySelector('form'));
+            }
+            dlg.addEventListener('close', function () {
+                dlg.remove();
+                resolve(dlg.returnValue === 'yes');
+            });
+            document.body.appendChild(dlg);
+            dlg.showModal();
         });
     }
 
@@ -1183,7 +1248,7 @@
 
     function buildCtxMenu(items) {
         var menu = document.createElement('div');
-        menu.className = 'bnp-ctx-menu';
+        menu.className = 'bnp-ui bnp-ctx-menu';
         menu.setAttribute('role', 'menu');
         items.forEach(function (item) {
             if (item === 'sep') {
@@ -1215,13 +1280,13 @@
 
     function copyToClipboard(text, label) {
         if (navigator.clipboard) {
-            navigator.clipboard.writeText(text).then(function () { showToast('\u2713 ' + label); });
+            navigator.clipboard.writeText(text).then(function () { showToast(label); });
         } else {
             var ta = document.createElement('textarea');
             ta.value = text; ta.style.cssText = 'position:fixed;opacity:0;';
             document.body.appendChild(ta); ta.select();
             document.execCommand('copy'); ta.remove();
-            showToast('\u2713 ' + label);
+            showToast(label);
         }
     }
 
@@ -1253,7 +1318,12 @@
     }
 
     function deleteSingleRow(type, id, name, row) {
-        if (!confirm('Delete \u201c' + name + '\u201d?\nThis cannot be undone.')) return;
+        askFirst({ title: 'Delete \u201c' + name + '\u201d?', text: 'This cannot be undone.', yes: 'Delete' }).then(function (sure) {
+            if (sure) deleteRow(type, id, row);
+        });
+    }
+
+    function deleteRow(type, id, row) {
         row.classList.add('bnp-deleting');
         var form = new FormData();
         form.append('action', 'binaryplane_gm_delete_global');
@@ -1266,15 +1336,15 @@
                 if (res.success) {
                     forgetEdits(id);
                     row.remove(); syncBulkBar();
-                    if (Object.keys(dirty).length === 0) hideSaveBar();
+                    syncSaveBar();
                 } else {
                     row.classList.remove('bnp-deleting');
-                    alert('\u26a0 ' + (res.data || 'Could not delete'));
+                    showToast(res.data || 'Could not delete', true);
                 }
             })
             .catch(function () {
                 row.classList.remove('bnp-deleting');
-                alert('\u26a0 Network error \u2014 please try again');
+                showToast('Could not reach the site. Try again.', true);
             });
     }
 
@@ -1287,7 +1357,7 @@
         fetch(ajaxUrl, { method: 'POST', body: form })
             .then(function (r) { return r.json(); })
             .then(function (res) {
-                if (!res.success) { alert('\u26a0 ' + (res.data || 'Could not duplicate')); return; }
+                if (!res.success) { showToast(res.data || 'Could not duplicate', true); return; }
                 var d   = res.data;
                 var html = type === 'font' ? buildFontRow(d.id, d) : buildColorRow(d.id, d);
                 sourceRow.insertAdjacentHTML('afterend', html);
@@ -1304,7 +1374,7 @@
                 }
                 applyScreenOpts();
             })
-            .catch(function () { alert('\u26a0 Network error \u2014 please try again'); });
+            .catch(function () { showToast('Could not reach the site. Try again.', true); });
     }
 
     document.addEventListener('contextmenu', function (e) {
@@ -1407,11 +1477,8 @@
     });
 
     /* ──────────────────────────────────────────────────
-       SCREEN OPTIONS  (typography tab only)
+       WHICH SCREEN SIZES TO SHOW  (typography tab only)
     ────────────────────────────────────────────────── */
-
-    var soBtn   = document.getElementById('bnp-screen-opts-btn');
-    var soPanel = document.getElementById('bnp-screen-opts-panel');
 
     var SO_KEY  = 'bnp_screen_opts';
     var soState = { desk: true, tab: true, mob: true };
@@ -1438,34 +1505,15 @@
     // Apply immediately so columns are hidden before the user sees them
     applyScreenOpts();
 
-    if (soBtn && soPanel) {
-        soBtn.addEventListener('click', function (e) {
-            e.stopPropagation();
-            var open = soBtn.classList.toggle('is-open');
-            soPanel.classList.toggle('is-open', open);
+    ['desk', 'tab', 'mob'].forEach(function (bp) {
+        var cb = document.getElementById('bnp-so-' + bp);
+        if (!cb) return;
+        cb.addEventListener('change', function () {
+            soState[bp] = cb.checked;
+            try { localStorage.setItem(SO_KEY, JSON.stringify(soState)); } catch (e) {}
+            applyScreenOpts();
         });
-
-        // Close panel when clicking outside
-        document.addEventListener('click', function (e) {
-            if (soPanel.classList.contains('is-open') &&
-                !soPanel.contains(e.target) &&
-                e.target !== soBtn &&
-                !soBtn.contains(e.target)) {
-                soBtn.classList.remove('is-open');
-                soPanel.classList.remove('is-open');
-            }
-        });
-
-        ['desk', 'tab', 'mob'].forEach(function (bp) {
-            var cb = document.getElementById('bnp-so-' + bp);
-            if (!cb) return;
-            cb.addEventListener('change', function () {
-                soState[bp] = cb.checked;
-                try { localStorage.setItem(SO_KEY, JSON.stringify(soState)); } catch (e) {}
-                applyScreenOpts();
-            });
-        });
-    }
+    });
 
     /* ──────────────────────────────────────────────────
        FONT PREVIEW MODAL
@@ -1549,7 +1597,7 @@
         var content = document.getElementById('bnp-fmp-saved-content');
         if (!content || !fmpSavedState) return;
 
-        var fieldLabels = { size: 'Size', line_height: 'Line Height', letter_spacing: 'Letter Sp.', word_spacing: 'Word Sp.' };
+        var fieldLabels = { size: 'Size', line_height: 'Line height', letter_spacing: 'Letter spacing', word_spacing: 'Word spacing' };
         var bps = [
             { bp: 'desktop', label: 'Desktop', icon: 'dashicons-desktop', cls: 'desk' },
             { bp: 'tablet',  label: 'Tablet',  icon: 'dashicons-tablet',  cls: 'tab'  },
@@ -1605,6 +1653,28 @@
         fmpPreview.style.wordSpacing   = fmpPx(bpData.word_spacing);
     }
 
+    // Put a pill group's thumb behind its active pill. It slides, unless "still" is set.
+    function placeThumb(group, still) {
+        var on = group.querySelector('.is-active');
+        group.classList.toggle('bnp-thumb-none', !on);
+        if (!on || !on.offsetWidth) return; // hidden: the observer below places it once it shows
+        if (still) group.classList.add('bnp-thumb-still');
+        group.style.setProperty('--thumb-x', on.offsetLeft + 'px');
+        group.style.setProperty('--thumb-w', on.offsetWidth + 'px');
+        if (still) {
+            void group.offsetWidth; // apply the jump before the transition comes back
+            group.classList.remove('bnp-thumb-still');
+        }
+    }
+
+    // Pills get their size when the window opens, the font loads or the screen changes: no sliding then
+    if (fontModal && window.ResizeObserver) {
+        var thumbObs = new ResizeObserver(function (entries) {
+            new Set(entries.map(function (en) { return en.target.parentElement; })).forEach(function (group) { placeThumb(group, true); });
+        });
+        fontModal.querySelectorAll('.bnp-fmp-pill, .bnp-fmp-bp-tab').forEach(function (pill) { thumbObs.observe(pill); });
+    }
+
     function fmpSetActivePill(field, value) {
         if (!fontModal) return;
         var group = fontModal.querySelector('[data-fmp-field="' + field + '"]');
@@ -1612,6 +1682,7 @@
         group.querySelectorAll('.bnp-fmp-pill').forEach(function (btn) {
             btn.classList.toggle('is-active', btn.dataset.value === value);
         });
+        placeThumb(group);
     }
 
     // ── Modal family virtual-scroll state ──
@@ -1747,8 +1818,7 @@
 
         // Populate controls
         if (fmpFamilyInput) fmpFamilyInput.value = fmpState.family;
-        // Show the browsable list immediately; filtered to current family if set
-        fmpShowFamilyList(fmpState.family || '');
+        if (fmpFamilyList) fmpFamilyList.style.display = 'none'; // opens when the field is clicked
 
         ['style', 'transform', 'decoration'].forEach(function (field) {
             fmpSetActivePill(field, fmpState[field]);
@@ -1945,6 +2015,7 @@
             fontModal.querySelectorAll('.bnp-fmp-bp-tab').forEach(function (t) {
                 t.classList.toggle('is-active', t.dataset.bp === bp);
             });
+            placeThumb(tab.parentElement);
             fontModal.querySelectorAll('.bnp-fmp-bp-panel').forEach(function (p) {
                 p.style.display = p.dataset.bp === bp ? '' : 'none';
             });

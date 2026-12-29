@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       BinaryPlane Global Fonts & Colors for Elementor
  * Description:       View, edit, import and export your Elementor global fonts and colors in one table, with desktop, tablet and mobile values side by side.
- * Version:           3.1.0
+ * Version:           3.2.0
  * Requires at least: 6.5
  * Requires PHP:      7.4
  * Requires Plugins:  elementor
@@ -16,7 +16,7 @@
 
 if (!defined('ABSPATH')) exit;
 
-define('BINARYPLANE_GM_VERSION', '3.1.0');
+define('BINARYPLANE_GM_VERSION', '3.2.0');
 define('BINARYPLANE_GM_DIR', plugin_dir_path(__FILE__));
 define('BINARYPLANE_GM_URL', plugin_dir_url(__FILE__));
 
@@ -35,7 +35,8 @@ add_action('admin_menu', function () {
         'manage_options',
         'bnp-elementor-globals',
         'binaryplane_gm_render_page',
-        'dashicons-art',
+        // WordPress recolors an SVG given this way to match the admin color scheme
+        'data:image/svg+xml;base64,' . base64_encode(file_get_contents(BINARYPLANE_GM_DIR . 'admin/menu-icon.svg')), // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A file inside this plugin.
         25
     );
 });

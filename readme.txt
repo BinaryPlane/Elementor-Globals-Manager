@@ -4,7 +4,7 @@ Tags: global fonts, global colors, typography, import export, design system
 Requires at least: 6.5
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 3.1.0
+Stable tag: 3.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -49,7 +49,7 @@ This plugin is made by BinaryPlane. It is not affiliated with or endorsed by Ele
 
 = Can I undo an import? =
 
-Not with one click. Use **Export All** first and keep the file. Importing it later puts those values back. Styles that were added after the export stay in place.
+Not with one click. Use **Export all** first and keep the file. Importing it later puts those values back. Styles that were added after the export stay in place.
 
 = What happens to values that are not in my file? =
 
@@ -73,6 +73,10 @@ To stop these requests, turn off Google Fonts in Elementor's settings. The plugi
 
 Google Fonts: [terms of service](https://developers.google.com/fonts/terms), [privacy and data collection](https://developers.google.com/fonts/faq/privacy).
 
+== Credits ==
+
+The plugin's own screen uses the DM Sans typeface by The DM Sans Project Authors, under the SIL Open Font License 1.1. It is bundled in `admin/fonts` with its license, so it is not loaded from Google.
+
 == Screenshots ==
 
 1. All global fonts in one table, with desktop, tablet and mobile values.
@@ -81,6 +85,13 @@ Google Fonts: [terms of service](https://developers.google.com/fonts/terms), [pr
 4. An import file, checked before you confirm it.
 
 == Changelog ==
+
+= 3.2.0 =
+* New design.
+* Font and color names stay in view while you scroll sideways.
+* Desktop, tablet and mobile columns can be switched on and off above the table.
+* Questions and errors appear in the page instead of in browser pop-ups.
+* Colors with transparency show it in the table.
 
 = 3.1.0 =
 * First release on WordPress.org.

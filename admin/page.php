@@ -6,7 +6,21 @@ function binaryplane_gm_render_unavailable() {
     $message = binaryplane_gm_elementor_ready()
         ? 'No active Elementor Kit found. Open any page in Elementor, go to Site Settings and save once, then come back here.'
         : 'Elementor is not active. Activate it on the Plugins screen to manage its global fonts and colors.';
-    echo '<div class="wrap"><h1>Elementor Globals</h1><div class="notice notice-warning inline"><p>' . esc_html($message) . '</p></div></div>';
+    ?>
+    <div class="wrap bnp-wrap bnp-ui">
+        <header class="bnp-bar">
+            <h1 class="bnp-brand"><span class="bnp-mark" aria-hidden="true">Aa</span> Elementor Globals</h1>
+        </header>
+        <div class="bnp-main">
+            <hr class="wp-header-end">
+            <div class="bnp-empty">
+                <span class="dashicons dashicons-admin-plugins"></span>
+                <p><strong>Nothing to show yet</strong></p>
+                <p><?php echo esc_html($message); ?></p>
+            </div>
+        </div>
+    </div>
+    <?php
 }
 
 function binaryplane_gm_export_url($format, $scope, $active_tab, $base_url) {
@@ -34,11 +48,24 @@ function binaryplane_gm_render_page() {
     $base_url   = admin_url('admin.php?page=bnp-elementor-globals');
     ?>
 
-    <div class="wrap bnp-wrap">
+    <div class="wrap bnp-wrap bnp-ui">
 
-        <!-- Header -->
-        <div class="bnp-header">
-            <h1><span class="dashicons dashicons-art"></span> Elementor Globals</h1>
+        <!-- Top bar -->
+        <header class="bnp-bar">
+            <h1 class="bnp-brand"><span class="bnp-mark" aria-hidden="true">Aa</span> Elementor Globals</h1>
+
+            <nav class="bnp-tabs">
+                <a href="<?php echo esc_url(add_query_arg('tab', 'fonts', $base_url)); ?>"
+                   class="bnp-tab <?php echo $active_tab === 'fonts' ? 'is-active' : ''; ?>"<?php echo $active_tab === 'fonts' ? ' aria-current="page"' : ''; ?>>
+                    Typography <span class="bnp-badge"><?php echo count($fonts); ?></span>
+                </a>
+                <a href="<?php echo esc_url(add_query_arg('tab', 'colors', $base_url)); ?>"
+                   class="bnp-tab <?php echo $active_tab === 'colors' ? 'is-active' : ''; ?>"<?php echo $active_tab === 'colors' ? ' aria-current="page"' : ''; ?>>
+                    Colors <span class="bnp-badge"><?php echo count($colors); ?></span>
+                </a>
+                <?php do_action('binaryplane_gm_tabs', $active_tab, $base_url); ?>
+            </nav>
+
             <div class="bnp-actions">
 
                 <!-- Tab-scoped export -->
@@ -57,8 +84,8 @@ function binaryplane_gm_render_page() {
                 <!-- Export all -->
                 <div class="bnp-dropdown-wrap">
                     <button class="bnp-btn bnp-btn--secondary bnp-dropdown-trigger" type="button">
-                        <span class="dashicons dashicons-database-export"></span> Export All
-                        <span class="dashicons dashicons-arrow-down-alt2" style="font-size:12px;width:12px;height:12px;margin-left:2px;"></span>
+                        <span class="dashicons dashicons-database-export"></span> Export all
+                        <span class="bnp-chevron"></span>
                     </button>
                     <div class="bnp-dropdown-menu">
                         <a href="<?php echo esc_url(binaryplane_gm_export_url('json', 'all', $active_tab, $base_url)); ?>" class="bnp-dropdown-item">
@@ -71,69 +98,30 @@ function binaryplane_gm_render_page() {
                 </div>
 
                 <!-- Import -->
-                <button class="bnp-btn bnp-btn--primary" id="bnp-import-btn" type="button">
+                <button class="bnp-btn bnp-btn--secondary" id="bnp-import-btn" type="button">
                     <span class="dashicons dashicons-upload"></span> Import
                 </button>
                 <input type="file" id="bnp-import-file" accept=".json,.csv" style="display:none;">
 
             </div>
-        </div>
+        </header>
 
-        <!-- Import status bar -->
-        <div id="bnp-import-bar" style="display:none;" class="bnp-import-bar">
-            <span class="dashicons dashicons-media-document"></span>
-            <span id="bnp-import-filename"></span>
-            <span id="bnp-import-info" class="bnp-import-info"></span>
-            <span class="bnp-import-info">Values in the file replace the current ones, and blank cells clear them.</span>
-            <div style="margin-left:auto;display:flex;gap:8px;align-items:center;">
-                <span id="bnp-import-status"></span>
-                <button id="bnp-import-confirm" class="bnp-btn bnp-btn--success" type="button" style="display:none;">
-                    <span class="dashicons dashicons-yes"></span> Confirm Import
-                </button>
+        <div class="bnp-main">
+        <hr class="wp-header-end"><!-- WordPress moves its notices here -->
+
+        <!-- Import -->
+        <div id="bnp-import-bar" style="display:none;" class="bnp-ui-panel bnp-import-bar">
+            <div class="bnp-import-text">
+                <span id="bnp-import-filename"></span>
+                <span id="bnp-import-info"></span>
+                <p class="bnp-hint">Values in the file replace the current ones, and blank cells clear them.</p>
+            </div>
+            <div class="bnp-import-actions">
+                <span id="bnp-import-status" role="status"></span>
                 <button id="bnp-import-cancel" class="bnp-btn bnp-btn--secondary" type="button">Cancel</button>
+                <button id="bnp-import-confirm" class="bnp-btn bnp-btn--primary" type="button" style="display:none;">Import file</button>
             </div>
         </div>
-
-        <!-- Tabs -->
-        <nav class="bnp-tabs">
-            <a href="<?php echo esc_url(add_query_arg('tab', 'fonts', $base_url)); ?>"
-               class="bnp-tab <?php echo $active_tab === 'fonts' ? 'is-active' : ''; ?>">
-                <span class="dashicons dashicons-editor-textcolor" style="font-size:15px;width:15px;height:15px;"></span>
-                Typography <span class="bnp-badge"><?php echo count($fonts); ?></span>
-            </a>
-            <a href="<?php echo esc_url(add_query_arg('tab', 'colors', $base_url)); ?>"
-               class="bnp-tab <?php echo $active_tab === 'colors' ? 'is-active' : ''; ?>">
-                <span class="dashicons dashicons-admin-appearance" style="font-size:15px;width:15px;height:15px;"></span>
-                Colors <span class="bnp-badge"><?php echo count($colors); ?></span>
-            </a>
-            <?php do_action('binaryplane_gm_tabs', $active_tab, $base_url); ?>
-            <?php if ($active_tab === 'fonts'): ?>
-            <button class="bnp-screen-opts-toggle" id="bnp-screen-opts-btn" type="button">
-                <span class="dashicons dashicons-admin-settings"></span>
-                Screen Options
-                <span class="dashicons dashicons-arrow-down-alt2 bnp-so-arrow"></span>
-            </button>
-            <?php endif; ?>
-        </nav>
-
-        <?php if ($active_tab === 'fonts'): ?>
-        <!-- Screen options panel -->
-        <div class="bnp-screen-opts-panel" id="bnp-screen-opts-panel">
-            <span class="bnp-so-label">Show columns:</span>
-            <label class="bnp-so-check">
-                <input type="checkbox" id="bnp-so-desk" checked>
-                <span class="bnp-so-dot bnp-so-dot--desk"></span> Desktop
-            </label>
-            <label class="bnp-so-check">
-                <input type="checkbox" id="bnp-so-tab" checked>
-                <span class="bnp-so-dot bnp-so-dot--tab"></span> Tablet
-            </label>
-            <label class="bnp-so-check">
-                <input type="checkbox" id="bnp-so-mob" checked>
-                <span class="bnp-so-dot bnp-so-dot--mob"></span> Mobile
-            </label>
-        </div>
-        <?php endif; ?>
 
         <!-- ── TYPOGRAPHY ── -->
         <?php if ($active_tab === 'fonts'): ?>
@@ -144,46 +132,54 @@ function binaryplane_gm_render_page() {
                     <p>Add global fonts in Elementor &rarr; Site Settings &rarr; Typography.</p>
                 </div>
             <?php else: ?>
-                <!-- Bulk action bar -->
-                <div class="bnp-bulk-bar" id="bnp-bulk-bar">
-                    <span class="dashicons dashicons-yes-alt" style="font-size:16px;width:16px;height:16px;color:rgba(255,255,255,.7);"></span>
-                    <span id="bnp-bulk-count">0 selected</span>
-                    <div class="bnp-bulk-actions">
-                        <button class="bnp-btn bnp-btn--danger" id="bnp-bulk-delete" type="button">
-                            <span class="dashicons dashicons-trash"></span> Delete Selected
-                        </button>
-                        <button class="bnp-btn bnp-btn--ghost-light" id="bnp-bulk-cancel" type="button">Cancel</button>
+                <section class="bnp-ui-panel bnp-list">
+                <div class="bnp-list-top">
+                    <div>
+                        <div>
+                            <h2 class="bnp-list-title">Global fonts</h2>
+                            <p class="bnp-hint">Click a value to edit it, or Aa to see it large. Right-click a row for more.</p>
+                        </div>
+                        <div class="bnp-columns" role="group" aria-label="Columns to show">
+                            <span class="bnp-columns-label">Show</span>
+                            <label class="bnp-so-check"><input type="checkbox" id="bnp-so-desk" checked> Desktop</label>
+                            <label class="bnp-so-check"><input type="checkbox" id="bnp-so-tab" checked> Tablet</label>
+                            <label class="bnp-so-check"><input type="checkbox" id="bnp-so-mob" checked> Mobile</label>
+                        </div>
+                    </div>
+                    <!-- Lies over the heading while rows are ticked -->
+                    <div class="bnp-bulk-bar" id="bnp-bulk-bar">
+                        <span id="bnp-bulk-count" role="status">0 selected</span>
+                        <div class="bnp-bulk-actions">
+                            <button class="bnp-btn bnp-btn--secondary" id="bnp-bulk-cancel" type="button">Cancel</button>
+                            <button class="bnp-btn bnp-btn--danger" id="bnp-bulk-delete" type="button">Delete selected</button>
+                        </div>
                     </div>
                 </div>
                 <div class="bnp-table-wrap">
-                    <table class="bnp-table">
+                    <table class="bnp-table bnp-globals bnp-globals--fonts">
                         <thead>
                             <tr>
                                 <th rowspan="2" class="col-check">
                                     <input type="checkbox" id="bnp-check-all" title="Select all">
                                 </th>
-                                <th rowspan="2">Preview</th>
-                                <th rowspan="2" style="min-width:120px;">Name</th>
-                                <th rowspan="2" class="col-id" style="min-width:80px;">ID</th>
-                                <th rowspan="2" style="min-width:130px;">Family</th>
-                                <th rowspan="2" style="min-width:70px;">Style</th>
-                                <th rowspan="2" style="min-width:90px;">Transform</th>
-                                <th rowspan="2" style="min-width:90px;">Decoration</th>
-                                <th rowspan="2" style="min-width:70px;">Weight</th>
-                                <th colspan="4" class="bnp-th-desk">
-                                    <span class="dashicons dashicons-desktop" style="font-size:13px;width:13px;height:13px;vertical-align:middle;margin-right:4px;"></span>Desktop
-                                </th>
-                                <th colspan="4" class="bnp-th-tab">
-                                    <span class="dashicons dashicons-tablet" style="font-size:13px;width:13px;height:13px;vertical-align:middle;margin-right:4px;"></span>Tablet
-                                </th>
-                                <th colspan="4" class="bnp-th-mob">
-                                    <span class="dashicons dashicons-smartphone" style="font-size:13px;width:13px;height:13px;vertical-align:middle;margin-right:4px;"></span>Mobile
-                                </th>
+                                <th rowspan="2" class="col-preview"><span class="bnp-sr">Preview</span></th>
+                                <th rowspan="2" class="col-name">Name</th>
+                                <th rowspan="2" class="col-id">ID</th>
+                                <th rowspan="2">Family</th>
+                                <th rowspan="2">Style</th>
+                                <th rowspan="2">Transform</th>
+                                <th rowspan="2">Decoration</th>
+                                <th rowspan="2">Weight</th>
+                                <th colspan="4" scope="colgroup" class="bnp-th-desk"><span class="dashicons dashicons-desktop"></span>Desktop</th>
+                                <th colspan="4" scope="colgroup" class="bnp-th-tab"><span class="dashicons dashicons-tablet"></span>Tablet</th>
+                                <th colspan="4" scope="colgroup" class="bnp-th-mob"><span class="dashicons dashicons-smartphone"></span>Mobile</th>
                             </tr>
                             <tr>
-                                <th class="bnp-th-desk">Size</th><th class="bnp-th-desk">Line-H</th><th class="bnp-th-desk">Letter-S</th><th class="bnp-th-desk">Word-S</th>
-                                <th class="bnp-th-tab">Size</th><th class="bnp-th-tab">Line-H</th><th class="bnp-th-tab">Letter-S</th><th class="bnp-th-tab">Word-S</th>
-                                <th class="bnp-th-mob">Size</th><th class="bnp-th-mob">Line-H</th><th class="bnp-th-mob">Letter-S</th><th class="bnp-th-mob">Word-S</th>
+                                <?php foreach (['desk', 'tab', 'mob'] as $cls_suffix): ?>
+                                <?php foreach (['Size' => 'Size', 'Line' => 'Line height', 'Letter' => 'Letter spacing', 'Word' => 'Word spacing'] as $short => $full): ?>
+                                <th class="bnp-th bnp-th-<?php echo esc_attr($cls_suffix); ?>" title="<?php echo esc_attr($full); ?>"><?php echo esc_html($short); ?></th>
+                                <?php endforeach; ?>
+                                <?php endforeach; ?>
                             </tr>
                         </thead>
                         <tbody>
@@ -211,10 +207,10 @@ function binaryplane_gm_render_page() {
                                            <?php if (in_array($fid, $builtin, true)): ?>disabled title="Built into Elementor: can be edited, not deleted"<?php endif; ?>>
                                 </td>
                                 <!-- Preview -->
-                                <td style="vertical-align:middle;">
+                                <td class="col-preview">
                                     <button class="bnp-preview"
                                           type="button"
-                                          title="Click to preview font"
+                                          title="Open this font"
                                           style="<?php echo esc_attr($preview_style); ?>"
                                           data-font-family="<?php echo esc_attr(($fam && $fam !== '—') ? $fam : ''); ?>"
                                           data-font-label="<?php echo esc_attr($font['label'] ?: ''); ?>"
@@ -226,7 +222,7 @@ function binaryplane_gm_render_page() {
                                     >Aa</button>
                                 </td>
                                 <!-- Name -->
-                                <td><span contenteditable="true" spellcheck="false"
+                                <td class="col-name"><span contenteditable="true" spellcheck="false"
                                           data-type="font" data-id="<?php echo esc_attr($fid); ?>" data-field="name" data-bp=""
                                           <?php echo $font['label'] ? '' : 'class="bnp-val-empty"'; ?>
                                     ><?php echo esc_html($font['label'] ?: '—'); ?></span></td>
@@ -287,9 +283,10 @@ function binaryplane_gm_render_page() {
                 </div>
                 <div class="bnp-table-footer">
                     <button class="bnp-btn bnp-btn--secondary bnp-add-row" type="button" data-type="font">
-                        <span class="dashicons dashicons-plus-alt2"></span> Add Font Style
+                        <span class="dashicons dashicons-plus-alt2"></span> Add font
                     </button>
                 </div>
+                </section>
             <?php endif; ?>
         <?php endif; ?>
 
@@ -302,25 +299,31 @@ function binaryplane_gm_render_page() {
                     <p>Add global colors in Elementor &rarr; Site Settings &rarr; Global Colors.</p>
                 </div>
             <?php else: ?>
-                <!-- Bulk action bar -->
-                <div class="bnp-bulk-bar" id="bnp-bulk-bar">
-                    <span class="dashicons dashicons-yes-alt" style="font-size:16px;width:16px;height:16px;color:rgba(255,255,255,.7);"></span>
-                    <span id="bnp-bulk-count">0 selected</span>
-                    <div class="bnp-bulk-actions">
-                        <button class="bnp-btn bnp-btn--danger" id="bnp-bulk-delete" type="button">
-                            <span class="dashicons dashicons-trash"></span> Delete Selected
-                        </button>
-                        <button class="bnp-btn bnp-btn--ghost-light" id="bnp-bulk-cancel" type="button">Cancel</button>
+                <section class="bnp-ui-panel bnp-list">
+                <div class="bnp-list-top">
+                    <div>
+                        <div>
+                            <h2 class="bnp-list-title">Global colors</h2>
+                            <p class="bnp-hint">Click a swatch to pick a color, or type a value. Right-click a row for more.</p>
+                        </div>
+                    </div>
+                    <!-- Lies over the heading while rows are ticked -->
+                    <div class="bnp-bulk-bar" id="bnp-bulk-bar">
+                        <span id="bnp-bulk-count" role="status">0 selected</span>
+                        <div class="bnp-bulk-actions">
+                            <button class="bnp-btn bnp-btn--secondary" id="bnp-bulk-cancel" type="button">Cancel</button>
+                            <button class="bnp-btn bnp-btn--danger" id="bnp-bulk-delete" type="button">Delete selected</button>
+                        </div>
                     </div>
                 </div>
                 <div class="bnp-table-wrap">
-                    <table class="bnp-table">
+                    <table class="bnp-table bnp-globals bnp-globals--colors">
                         <thead>
                             <tr>
                                 <th class="col-check">
                                     <input type="checkbox" id="bnp-check-all" title="Select all">
                                 </th>
-                                <th>Name</th>
+                                <th class="col-name">Name</th>
                                 <th class="col-id">ID</th>
                                 <th>Hex / RGBA</th>
                             </tr>
@@ -339,7 +342,7 @@ function binaryplane_gm_render_page() {
                                            <?php if (in_array($cid, $builtin, true)): ?>disabled title="Built into Elementor: can be edited, not deleted"<?php endif; ?>>
                                 </td>
                                 <!-- Name (editable) -->
-                                <td><span contenteditable="true" spellcheck="false"
+                                <td class="col-name"><span contenteditable="true" spellcheck="false"
                                           data-type="color" data-id="<?php echo esc_attr($cid); ?>" data-field="name" data-bp=""
                                           <?php echo $color['label'] ? '' : 'class="bnp-val-empty"'; ?>
                                     ><?php echo esc_html($color['label'] ?: '—'); ?></span></td>
@@ -349,8 +352,7 @@ function binaryplane_gm_render_page() {
                                 <td>
                                     <div class="bnp-color-cell">
                                         <button class="bnp-swatch-wrap" title="Pick color" type="button">
-                                            <span class="bnp-swatch-color"
-                                                  style="display:block;width:24px;height:24px;border-radius:4px;border:1px solid rgba(0,0,0,.12);background:<?php echo esc_attr($hex); ?>;"></span>
+                                            <span class="bnp-swatch-color" style="background:<?php echo esc_attr($hex); ?>;"></span>
                                         </button>
                                         <span contenteditable="true" spellcheck="false"
                                               class="bnp-hex<?php echo $hex ? '' : ' bnp-val-empty'; ?>"
@@ -365,25 +367,27 @@ function binaryplane_gm_render_page() {
                 </div>
                 <div class="bnp-table-footer">
                     <button class="bnp-btn bnp-btn--secondary bnp-add-row" type="button" data-type="color">
-                        <span class="dashicons dashicons-plus-alt2"></span> Add Color
+                        <span class="dashicons dashicons-plus-alt2"></span> Add color
                     </button>
                 </div>
+                </section>
             <?php endif; ?>
         <?php endif; ?>
 
         <?php do_action('binaryplane_gm_panels', $active_tab); ?>
 
+        </div><!-- /.bnp-main -->
     </div>
 
     <!-- Font Preview Modal -->
-    <div id="bnp-font-modal" class="bnp-font-modal" role="dialog" aria-modal="true" aria-label="Font Preview" style="display:none;">
+    <div id="bnp-font-modal" class="bnp-ui bnp-font-modal" role="dialog" aria-modal="true" aria-label="Font Preview" style="display:none;">
         <div class="bnp-font-modal-backdrop"></div>
         <div class="bnp-font-modal-box">
 
             <!-- Header -->
             <div class="bnp-font-modal-header">
                 <div class="bnp-font-modal-title" id="bnp-font-modal-title">Font Preview</div>
-                <button class="bnp-btn bnp-btn--secondary bnp-font-modal-close" id="bnp-font-modal-close" type="button">
+                <button class="bnp-btn bnp-btn--icon" id="bnp-font-modal-close" type="button" aria-label="Close">
                     <span class="dashicons dashicons-no-alt"></span>
                 </button>
             </div>
@@ -401,7 +405,7 @@ function binaryplane_gm_render_page() {
 
                     <!-- Family -->
                     <div class="bnp-fmp-group">
-                        <label class="bnp-fmp-label">Font Family</label>
+                        <label class="bnp-fmp-label" for="bnp-fmp-family">Family</label>
                         <div class="bnp-fmp-family-wrap">
                             <input type="text" id="bnp-fmp-family" class="bnp-fmp-input" placeholder="Search fonts…" autocomplete="off" spellcheck="false">
                             <div id="bnp-fmp-family-list" class="bnp-fmp-family-list" style="display:none;"></div>
@@ -410,7 +414,7 @@ function binaryplane_gm_render_page() {
 
                     <!-- Style -->
                     <div class="bnp-fmp-group">
-                        <label class="bnp-fmp-label">Style</label>
+                        <span class="bnp-fmp-label">Style</span>
                         <div class="bnp-fmp-pills" data-fmp-field="style">
                             <button class="bnp-fmp-pill" data-value="" type="button">—</button>
                             <button class="bnp-fmp-pill" data-value="normal" type="button">Normal</button>
@@ -421,7 +425,7 @@ function binaryplane_gm_render_page() {
 
                     <!-- Transform -->
                     <div class="bnp-fmp-group">
-                        <label class="bnp-fmp-label">Transform</label>
+                        <span class="bnp-fmp-label">Transform</span>
                         <div class="bnp-fmp-pills" data-fmp-field="transform">
                             <button class="bnp-fmp-pill" data-value="" type="button">—</button>
                             <button class="bnp-fmp-pill" data-value="none" type="button">None</button>
@@ -433,7 +437,7 @@ function binaryplane_gm_render_page() {
 
                     <!-- Decoration -->
                     <div class="bnp-fmp-group">
-                        <label class="bnp-fmp-label">Decoration</label>
+                        <span class="bnp-fmp-label">Decoration</span>
                         <div class="bnp-fmp-pills" data-fmp-field="decoration">
                             <button class="bnp-fmp-pill" data-value="" type="button">—</button>
                             <button class="bnp-fmp-pill" data-value="none" type="button">None</button>
@@ -445,10 +449,9 @@ function binaryplane_gm_render_page() {
 
                     <!-- Weight (flat — applies to all breakpoints) -->
                     <div class="bnp-fmp-group">
-                        <label class="bnp-fmp-label">Weight</label>
-                        <div class="bnp-fmp-row">
-                            <label class="bnp-fmp-row-label" style="color:var(--bnp-text);font-size:11px;">100 – 900</label>
-                            <input type="text" id="bnp-fmp-weight" class="bnp-fmp-input" placeholder="400" spellcheck="false" style="grid-column: span 2;">
+                        <label class="bnp-fmp-label" for="bnp-fmp-weight">Weight</label>
+                        <div class="bnp-fmp-row bnp-fmp-row--weight">
+                            <input type="text" id="bnp-fmp-weight" class="bnp-fmp-input" placeholder="400" spellcheck="false">
                             <input type="range" id="bnp-fmp-weight-slider" class="bnp-fmp-slider" min="100" max="900" step="100" value="400">
                         </div>
                     </div>
@@ -470,11 +473,11 @@ function binaryplane_gm_render_page() {
                         // units: first entry is the default unit; '' = unitless (for line-height)
                         $bp_field_cfg = [
                             'size'           => ['label' => 'Size',           'min' => 8,   'max' => 120, 'step' => 1,    'units' => ['px','em','rem','vw','custom']],
-                            'line_height'    => ['label' => 'Line Height',    'min' => 0.5, 'max' => 4,   'step' => 0.05, 'units' => ['','px','em','rem','custom']],
-                            'letter_spacing' => ['label' => 'Letter Spacing', 'min' => -5,  'max' => 20,  'step' => 0.1,  'units' => ['px','em','rem','custom']],
-                            'word_spacing'   => ['label' => 'Word Spacing',   'min' => -10, 'max' => 50,  'step' => 0.5,  'units' => ['px','em','rem','custom']],
+                            'line_height'    => ['label' => 'Line height',    'min' => 0.5, 'max' => 4,   'step' => 0.05, 'units' => ['','px','em','rem','custom']],
+                            'letter_spacing' => ['label' => 'Letter spacing', 'min' => -5,  'max' => 20,  'step' => 0.1,  'units' => ['px','em','rem','custom']],
+                            'word_spacing'   => ['label' => 'Word spacing',   'min' => -10, 'max' => 50,  'step' => 0.5,  'units' => ['px','em','rem','custom']],
                         ];
-                        $unit_labels = ['' => 'unitless', 'px' => 'px', 'em' => 'em', 'rem' => 'rem', 'vw' => 'vw', 'custom' => '…'];
+                        $unit_labels = ['' => 'unitless', 'px' => 'px', 'em' => 'em', 'rem' => 'rem', 'vw' => 'vw', 'custom' => 'custom'];
                         ?>
                         <?php foreach (['desktop' => 'desk', 'tablet' => 'tab', 'mobile' => 'mob'] as $bp => $bpcls): ?>
                         <div class="bnp-fmp-bp-panel bnp-fmp-bp-panel--<?php echo esc_attr($bpcls); ?>" data-bp="<?php echo esc_attr($bp); ?>" <?php echo $bp !== 'desktop' ? 'style="display:none;"' : ''; ?>>
@@ -512,9 +515,8 @@ function binaryplane_gm_render_page() {
             <!-- Saved settings panel -->
             <div class="bnp-fmp-saved-wrap">
                 <button class="bnp-fmp-saved-toggle" type="button" id="bnp-fmp-saved-toggle">
-                    <span class="dashicons dashicons-backup"></span>
-                    Currently Saved Values
-                    <span class="bnp-fmp-saved-arrow dashicons dashicons-arrow-down-alt2"></span>
+                    Values before this change
+                    <span class="bnp-chevron"></span>
                 </button>
                 <div class="bnp-fmp-saved-panel" id="bnp-fmp-saved-panel">
                     <div class="bnp-fmp-saved-inner">
@@ -525,29 +527,23 @@ function binaryplane_gm_render_page() {
 
             <!-- Footer -->
             <div class="bnp-font-modal-footer">
-                <span class="bnp-fmp-footer-hint">
-                    <span class="dashicons dashicons-info-outline"></span>
-                    Apply stages changes to the table — use Save to persist.
-                </span>
+                <span class="bnp-fmp-footer-hint">Changes go into the table first. Nothing on your site changes until you save there.</span>
                 <div class="bnp-fmp-footer-actions">
                     <button class="bnp-btn bnp-btn--secondary" id="bnp-font-modal-cancel" type="button">Cancel</button>
-                    <button class="bnp-btn bnp-btn--success" id="bnp-font-modal-apply" type="button">
-                        <span class="dashicons dashicons-yes"></span> Apply Changes
-                    </button>
+                    <button class="bnp-btn bnp-btn--primary" id="bnp-font-modal-apply" type="button">Apply to table</button>
                 </div>
             </div>
 
         </div><!-- /.bnp-font-modal-box -->
     </div>
 
-    <!-- Sticky save bar -->
-    <div id="bnp-save-bar">
+    <!-- Save bar, shown once something changed -->
+    <div id="bnp-save-bar" class="bnp-ui">
         <span id="bnp-save-bar-msg">You have unsaved changes</span>
-        <button id="bnp-save-btn"    class="bnp-btn bnp-btn--success">
-            <span class="dashicons dashicons-saved"></span> Save Changes
-        </button>
-        <button id="bnp-discard-btn" class="bnp-btn bnp-btn--ghost">Discard</button>
-        <span id="bnp-save-status"></span>
+        <span class="bnp-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span id="bnp-save-status" role="status"></span>
+        <button id="bnp-discard-btn" class="bnp-btn bnp-btn--ghost" type="button">Discard</button>
+        <button id="bnp-save-btn" class="bnp-btn bnp-btn--primary" type="button">Save changes</button>
     </div>
 
     <?php
