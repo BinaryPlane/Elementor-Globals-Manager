@@ -901,29 +901,32 @@ body.toplevel_page_bnp-elementor-globals { background: #faf8f7; }
 .bnp-fmp-row:has(.bnp-fmp-slider:disabled) { grid-template-columns: var(--label) 1fr 88px; }
 .bnp-fmp-row .bnp-fmp-slider:disabled { display: none; }
 
-/* Weight: the same slider as the others, with a dot for each weight the font has. The handle snaps from dot to dot
-   with the tabs' motion. --at is the dot it stands on, --pull how far it leans towards the pointer */
-.bnp-ui .bnp-ticker { --at: 50%; --pull: 0px; position: relative; grid-column: 3 / -1; display: flex; align-items: center; height: 28px; outline: none; cursor: pointer; touch-action: none; user-select: none; }
+/* Weight: the same slider as the others, with a dot for each weight the font has. --at is the dot
+   the handle stands on, --hand where the pointer holds it. Held, it follows without any delay; let go, it glides to the dot */
+.bnp-ui .bnp-ticker { --at: 50%; position: relative; grid-column: 3 / -1; display: flex; align-items: center; height: 28px; outline: none; cursor: pointer; touch-action: none; user-select: none; }
 .bnp-ui .bnp-ticker::before,
 .bnp-ui .bnp-ticker::after { content: ""; position: absolute; left: 0; top: calc(50% - 2px); width: 100%; height: 4px; border-radius: 2px; background: var(--line-strong); }
-.bnp-ui .bnp-ticker::after { width: var(--at); background: var(--ink); transition: width .38s var(--spring), background .2s var(--ease); }
+.bnp-ui .bnp-ticker::after { width: var(--hand, var(--at)); background: var(--ink); transition: width .2s var(--glide), background .2s var(--ease); }
 .bnp-tick { position: relative; z-index: 1; flex: 1 1 0; display: flex; align-items: center; justify-content: center; height: 100%; }
-.bnp-tick i { width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); transition: transform .3s var(--spring), background .2s var(--ease); }
+.bnp-tick i { width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); transition: transform .2s var(--glide), background .2s var(--ease); }
 .bnp-tick.is-below i { background: var(--ink); }
 .bnp-tick:hover i { transform: scale(1.35); }
 
-.bnp-ticker-grip { position: absolute; z-index: 2; top: calc(50% - 8px); left: var(--at); width: 16px; height: 16px; box-sizing: border-box; margin-left: -8px; border: 2px solid var(--surface); border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 1px var(--line-strong); cursor: grab; transform: translateX(var(--pull)); transition: left .38s var(--spring), transform .18s var(--spring), background .2s var(--ease), box-shadow .2s var(--ease); }
+.bnp-ticker-grip { position: absolute; z-index: 2; top: calc(50% - 8px); left: var(--hand, var(--at)); width: 16px; height: 16px; box-sizing: border-box; margin-left: -8px; border: 2px solid var(--surface); border-radius: 50%; background: var(--ink); box-shadow: 0 0 0 1px var(--line-strong); cursor: grab; transition: left .2s var(--glide), transform .2s var(--glide), background .2s var(--ease), box-shadow .2s var(--ease); }
 .bnp-ui .bnp-ticker.is-held, .bnp-ticker.is-held .bnp-ticker-grip { cursor: grabbing; }
-.bnp-ticker.is-held .bnp-ticker-grip { background: var(--accent); box-shadow: 0 0 0 1px var(--line-strong), 0 0 0 5px var(--accent-muted); transform: translateX(var(--pull)) scale(1.2); }
+.bnp-ticker.is-held .bnp-ticker-grip { background: var(--accent); box-shadow: 0 0 0 1px var(--line-strong), 0 0 0 5px var(--accent-muted); transform: scale(1.2); }
+.bnp-ui .bnp-ticker.is-scrubbing::after, .bnp-ticker.is-scrubbing .bnp-tick i { transition: none; }
+.bnp-ticker.is-scrubbing .bnp-ticker-grip { transition: transform .2s var(--glide); }
+.bnp-ticker.is-scrubbing .bnp-ticker-tip { transition: opacity .2s var(--ease), transform .2s var(--glide); }
 .bnp-ticker:focus-visible .bnp-ticker-grip { background: var(--accent); }
 /* Not set here, so it stands where the bigger screen puts it */
 .bnp-ui .bnp-ticker.is-inherited::after, .bnp-ticker.is-inherited .bnp-tick.is-below i { background: var(--line-strong); }
 .bnp-ticker.is-inherited:not(.is-held, :focus-visible) .bnp-ticker-grip { background: var(--surface); box-shadow: 0 0 0 1px var(--muted); }
 
-.bnp-ticker-tip { position: absolute; bottom: calc(100% + 5px); left: 0; z-index: 5; display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px 4px 4px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-pop); color: var(--ink); font-size: 12px; font-weight: 600; line-height: 1.2; white-space: nowrap; pointer-events: none; opacity: 0; transform: translateX(-50%) translateY(6px) scale(.94); transition: left .38s var(--spring), opacity .24s var(--ease), transform .38s var(--spring); }
+.bnp-ticker-tip { position: absolute; bottom: calc(100% + 5px); left: 0; z-index: 5; display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px 4px 4px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-pop); color: var(--ink); font-size: 12px; font-weight: 600; line-height: 1.2; white-space: nowrap; pointer-events: none; opacity: 0; transform: translateX(-50%) translateY(6px) scale(.94); transition: left .2s var(--glide), opacity .2s var(--ease), transform .2s var(--glide); }
 .bnp-ticker.has-tip .bnp-ticker-tip { opacity: 1; transform: translateX(-50%); }
 .bnp-ticker-tip b { padding: 3px 7px; border-radius: 999px; background: var(--accent-hover); color: #fff; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.bnp-ticker-tip > span { animation: bnp-text-in .3s var(--spring); }
+.bnp-ticker-tip > span { animation: bnp-text-in .2s var(--glide); }
 
 .bnp-ui .bnp-ticker-note { grid-column: 3 / -1; margin: -2px 0 2px; }
 .bnp-ticker-note:empty { display: none; }

@@ -506,7 +506,9 @@
             el.textContent   = option ? option[1] : (value || '\u2014');
         } else {
             var editing = el === document.activeElement;
-            el.textContent = value || (editing ? '' : '\u2014');
+            var text = el.childNodes.length === 1 && el.firstChild.nodeType === 3 && el.firstChild;
+            if (text && value) text.data = value; // a new text node makes the browser restyle the whole table, too slow for the slider
+            else el.textContent = value || (editing ? '' : '\u2014');
             if (el.dataset.field !== 'family') el.classList.toggle('bnp-val-empty', !value);
             if (editing) window.getSelection().selectAllChildren(el), window.getSelection().collapseToEnd();
         }
@@ -2394,7 +2396,7 @@
         if (tip.firstElementChild.textContent === String(weight)) return;
         tip.firstElementChild.textContent = weight;
         name.textContent = weightNames[weight];
-        name.replaceWith(name.cloneNode(true)); // plays its small arrival again
+        if (!ticker.classList.contains('is-held')) name.replaceWith(name.cloneNode(true)); // plays its small arrival again
     }
 
     // The weight that lies `by` dots further
@@ -2404,34 +2406,43 @@
     }
 
     function useTicker(ticker, pick) {
-        var held = false;
+        var held = null; // { x: where the pointer went down, off: from the pointer to the middle of the handle }
         function tickTo(weight) { tickTip(ticker, weight); pick(String(weight)); }
-        function at(e) { // the dot nearest to the pointer
-            var best = 0, gap = Infinity;
-            ticker.querySelectorAll('.bnp-tick').forEach(function (t) {
-                var r = t.getBoundingClientRect(), d = Math.abs(r.left + r.width / 2 - e.clientX);
-                if (d < gap) { gap = d; best = t.dataset.weight; }
-            });
-            return best;
+        function at(x) { // where on the line, counted in dots, and the weight of the nearest dot
+            var r = ticker.getBoundingClientRect(), list = ticker.dataset.weights.split(',');
+            var dot = Math.max(0, Math.min(list.length - 1, (x - r.left) / r.width * list.length - .5));
+            return { weight: list[Math.round(dot)], left: (dot + .5) / list.length * 100 + '%' };
         }
-        // The handle leans towards the pointer until it snaps to the next dot
-        function lean(e) {
-            var r = ticker.querySelector('.is-current').getBoundingClientRect(), max = Math.min(6, r.width / 4);
-            ticker.style.setProperty('--pull', Math.max(-max, Math.min(max, (e.clientX - r.left - r.width / 2) * .45)) + 'px');
+        // While held, the handle and its label stand exactly under the pointer. Only letting go moves them to the dot
+        function follow(e) {
+            var to = at(e.clientX + held.off);
+            tickTo(to.weight);
+            ticker.style.setProperty('--hand', to.left);
+            ticker.querySelector('.bnp-ticker-tip').style.left = to.left;
         }
-        function release() { held = false; ticker.classList.remove('is-held'); ticker.style.setProperty('--pull', '0px'); }
+        function release() {
+            held = null;
+            ticker.classList.remove('is-held', 'is-scrubbing');
+            ticker.style.removeProperty('--hand');
+        }
         ticker.addEventListener('pointerdown', function (e) {
             if (e.button) return;
-            held = true;
+            var grip = ticker.querySelector('.bnp-ticker-grip').getBoundingClientRect(), off = grip.left + grip.width / 2 - e.clientX;
+            held = { x: e.clientX, off: Math.abs(off) <= 10 ? off : 0 };
             ticker.setPointerCapture(e.pointerId);
             ticker.classList.add('is-held');
-            tickTo(at(e));
+            follow(e);
         });
         ticker.addEventListener('pointermove', function (e) {
-            if (held) { tickTo(at(e)); lean(e); }
-            else if (e.pointerType !== 'touch') tickTip(ticker, at(e));
+            if (!held) { if (e.pointerType !== 'touch') tickTip(ticker, at(e.clientX).weight); return; }
+            if (Math.abs(e.clientX - held.x) > 2) ticker.classList.add('is-scrubbing');
+            if (ticker.classList.contains('is-scrubbing')) follow(e);
         });
-        ticker.addEventListener('pointerup', function (e) { release(); if (e.pointerType === 'touch') tickTip(ticker); });
+        ticker.addEventListener('pointerup', function (e) {
+            if (!held) return;
+            release();
+            tickTip(ticker, e.pointerType === 'touch' ? null : ticker.getAttribute('aria-valuenow'));
+        });
         ticker.addEventListener('pointercancel', function () { release(); tickTip(ticker); });
         ticker.addEventListener('pointerleave', function () { if (!held) tickTip(ticker); });
         ticker.addEventListener('blur', function () { tickTip(ticker); });
