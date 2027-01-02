@@ -42,9 +42,8 @@ add_action('admin_menu', function () {
             ob_end_flush();
         },
         // WordPress recolors an SVG given this way to match the admin color scheme
-        'data:image/svg+xml;base64,' . base64_encode(file_get_contents(BINARYPLANE_GM_DIR . 'admin/menu-icon.svg')), // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A file inside this plugin.
-        25
-    );
+        'data:image/svg+xml;base64,' . base64_encode(file_get_contents(BINARYPLANE_GM_DIR . 'admin/menu-icon.svg')) // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A file inside this plugin.
+    ); // no position: it goes below WordPress's own items
 });
 
 /* ── Show the page once it is complete: its font first, then everything up to our script at the end ── */
@@ -54,6 +53,10 @@ add_action('admin_head-toplevel_page_bnp-elementor-globals', function () {
         '<link rel="expect" href="#binaryplane-gm-script-js" blocking="render">' . "\n",
         esc_url(BINARYPLANE_GM_URL . 'admin/fonts/dm-sans-latin-wght-normal.woff2')
     );
+
+    // Uploaded fonts, so that the previews are real and the script knows which weights there are
+    $faces = binaryplane_gm_uploaded_font_faces();
+    if ($faces) wp_print_font_faces([$faces]);
 });
 
 /* ── Footer: Elementor asks for its own rating on every screen with "elementor" in its ID ── */
@@ -76,8 +79,6 @@ add_action('admin_enqueue_scripts', function ($hook) {
     // Without Elementor or a kit the page only shows an explanation.
     if (!binaryplane_gm_get_kit_id()) return;
 
-    wp_add_inline_style('binaryplane-gm-style', binaryplane_gm_uploaded_font_css());
-
     wp_enqueue_script(
         'binaryplane-gm-script',
         BINARYPLANE_GM_URL . 'admin/script.js',
@@ -96,17 +97,38 @@ add_action('admin_enqueue_scripts', function ($hook) {
 });
 
 /**
- * The @font-face rules of the fonts uploaded in Elementor Pro, as Pro stored them. They let the
- * previews use the real font, and tell the script which weights it has.
+ * The fonts uploaded in Elementor Pro, in the form that wp_print_font_faces() takes. Pro stores finished CSS.
+ * None of it is printed: only a valid weight and style and font files from this site's uploads are taken from it.
  */
-function binaryplane_gm_uploaded_font_css() {
-    if (!post_type_exists('elementor_font')) return '';
-    $css = '';
+function binaryplane_gm_uploaded_font_faces() {
+    if (!post_type_exists('elementor_font') || !binaryplane_gm_get_kit_id()) return [];
+
+    $uploads = set_url_scheme(trailingslashit(wp_get_upload_dir()['baseurl']));
+    $faces   = [];
     foreach (get_posts(['post_type' => 'elementor_font', 'posts_per_page' => -1, 'post_status' => 'publish']) as $p) {
-        $face = get_post_meta($p->ID, 'elementor_font_face', true);
-        if (is_string($face)) $css .= wp_strip_all_tags($face) . "\n";
+        $family = binaryplane_gm_parse_value('family', $p->post_title); // null for a name with a double quote, backslash, semicolon or bracket
+        $css    = get_post_meta($p->ID, 'elementor_font_face', true);
+        if (!$family || !is_string($css)) continue;
+
+        preg_match_all('/@font-face\s*\{([^{}]*)\}/i', $css, $rules);
+        foreach ($rules[1] as $rule) {
+            $src = [];
+            preg_match_all('/url\(\s*["\']?([^"\'()\s]+)/i', $rule, $urls);
+            foreach ($urls[1] as $url) {
+                $url = set_url_scheme(esc_url_raw(strtok($url, '?#'), ['http', 'https']));
+                if (strpos($url, $uploads) === 0 && preg_match('/\.(?:woff2?|ttf|otf)$/', $url)) $src[] = $url;
+            }
+            if (!$src) continue;
+
+            $faces[] = [
+                'font-family' => '"' . $family . '"',
+                'font-weight' => preg_match('/font-weight\s*:\s*(normal|bold|\d{1,4}(?: \d{1,4})?)\s*(?:;|$)/i', $rule, $weight) ? $weight[1] : '400',
+                'font-style'  => preg_match('/font-style\s*:\s*(normal|italic|oblique)\s*(?:;|$)/i', $rule, $style) ? $style[1] : 'normal',
+                'src'         => $src,
+            ];
+        }
     }
-    return $css;
+    return $faces;
 }
 
 /**

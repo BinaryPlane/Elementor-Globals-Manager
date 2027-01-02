@@ -155,7 +155,7 @@
         alphaVal.textContent = rgba.a;
 
         function updatePreview(hex) {
-            previewBar.style.background = hex;
+            previewBar.style.backgroundColor = hex;
             alphaInput.style.setProperty('--fmp-pct', (alphaInput.value * 100) + '%');
         }
         updatePreview(currentHex);
@@ -404,7 +404,7 @@
                 var el = cell(field), plain = cellValue(cell('value'));
                 set(el, plain);
                 el.title = plain && !cellValue(el) ? 'Not set here. ' + plain + ' is the normal color.' : '';
-                el.parentElement.querySelector('.bnp-swatch-color').style.background = cellValue(el) || plain;
+                el.parentElement.querySelector('.bnp-swatch-color').style.backgroundColor = cellValue(el) || plain;
                 return;
             }
             if (done[base]) return;
@@ -520,7 +520,7 @@
     function syncLooks(el) {
         var row = el.closest('tr');
         if (el.dataset.type === 'font') { updatePreviewCell(row); return; }
-        if (el.dataset.field === 'value') row.querySelector('.bnp-swatch-color').style.background = cellValue(el);
+        if (el.dataset.field === 'value') row.querySelector('.bnp-swatch-color').style.backgroundColor = cellValue(el);
         trickleExtras(row);
     }
 
@@ -1403,6 +1403,9 @@
             .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
 
+    // One value for a style attribute: nothing that could start another property
+    function cssValue(s) { return escH(String(s).split(/[;{}]/)[0]); }
+
     // As binaryplane_gm_own_icons() in page.php
     function ownIcons(type, id, base, d) {
         var html = '';
@@ -1428,10 +1431,10 @@
         var html = '<tr class="bnp-font-row" data-new-row="1">';
         html += '<td class="col-check"><input type="checkbox" class="bnp-row-check" data-type="font" data-id="' + eH + '"></td>';
         var previewStyle = 'font-family:' + escH(fam ? cssFontName(fam) : 'inherit') + ';';
-        if (d.style      && d.style      !== '—') previewStyle += 'font-style:'      + escH(d.style)      + ';';
-        if (weight) previewStyle += 'font-weight:' + escH(weight) + ';';
-        if (d.transform  && d.transform  !== '—') previewStyle += 'text-transform:'  + escH(d.transform)  + ';';
-        if (d.decoration && d.decoration !== '—') previewStyle += 'text-decoration:' + escH(d.decoration) + ';';
+        if (d.style      && d.style      !== '—') previewStyle += 'font-style:'      + cssValue(d.style)      + ';';
+        if (weight) previewStyle += 'font-weight:' + cssValue(weight) + ';';
+        if (d.transform  && d.transform  !== '—') previewStyle += 'text-transform:'  + cssValue(d.transform)  + ';';
+        if (d.decoration && d.decoration !== '—') previewStyle += 'text-decoration:' + cssValue(d.decoration) + ';';
         html += '<td class="col-preview"><button class="bnp-preview" type="button" title="Open this font" style="' + previewStyle + '" data-font-family="' + escH(fam) + '" data-font-label="' + escH(d.label || '') + '" data-font-style="' + escH(d.style || '') + '" data-font-transform="' + escH(d.transform || '') + '" data-font-decoration="' + escH(d.decoration || '') + '" data-font-weight="' + escH(weight) + '" data-font-size="' + escH((d.desktop && d.desktop.size) || '') + '">Aa</button></td>';
         html += '<td class="col-name"><span ' + ce + ' ' + da + ' data-field="name" data-bp="">' + escH(d.label || 'New Font Style') + '</span></td>';
         html += '<td class="col-id"><span class="bnp-id">' + eH + '</span></td>';
@@ -1477,7 +1480,7 @@
             var hex = (d[field] && d[field] !== '—') ? d[field] : '';
             html += '<td><div class="bnp-color-cell">' +
                 '<button class="bnp-swatch-wrap" title="Pick color" type="button">' +
-                '<span class="bnp-swatch-color" style="background:' + escH(hex || '#fff') + ';"></span>' +
+                '<span class="bnp-swatch-color" style="background-color:' + cssValue(hex || '#fff') + ';"></span>' +
                 '</button>' +
                 '<span ' + ce + ' class="bnp-hex' + (hex ? '' : ' bnp-val-empty') + '" ' + da + ' data-field="' + escH(field) + '" data-bp="">' + escH(hex || '—') + '</span>' +
                 (field === 'value' ? ownIcons('color', id, field, d) : '') +

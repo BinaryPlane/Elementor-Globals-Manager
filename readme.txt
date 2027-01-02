@@ -45,7 +45,7 @@ This plugin is made by BinaryPlane. It is not affiliated with or endorsed by Ele
 
 1. Install and activate Elementor.
 2. Install and activate this plugin.
-3. Open **Elementor Globals** in the admin menu.
+3. Open **Elementor Globals** near the bottom of the admin menu.
 
 == Frequently Asked Questions ==
 

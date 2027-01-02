@@ -58,11 +58,11 @@ function binaryplane_gm_render_page() {
             <nav class="bnp-tabs">
                 <a href="<?php echo esc_url(add_query_arg('tab', 'fonts', $base_url)); ?>"
                    class="bnp-tab <?php echo $active_tab === 'fonts' ? 'is-active' : ''; ?>"<?php echo $active_tab === 'fonts' ? ' aria-current="page"' : ''; ?>>
-                    Typography <span class="bnp-badge"><?php echo count($fonts); ?></span>
+                    Typography <span class="bnp-badge"><?php echo esc_html(count($fonts)); ?></span>
                 </a>
                 <a href="<?php echo esc_url(add_query_arg('tab', 'colors', $base_url)); ?>"
                    class="bnp-tab <?php echo $active_tab === 'colors' ? 'is-active' : ''; ?>"<?php echo $active_tab === 'colors' ? ' aria-current="page"' : ''; ?>>
-                    Colors <span class="bnp-badge"><?php echo count($colors); ?></span>
+                    Colors <span class="bnp-badge"><?php echo esc_html(count($colors)); ?></span>
                 </a>
                 <?php do_action('binaryplane_gm_tabs', $active_tab, $base_url); ?>
             </nav>
@@ -82,7 +82,7 @@ function binaryplane_gm_render_page() {
                     <div class="bnp-dropdown-menu bnp-export-menu" id="bnp-export-menu">
                         <?php foreach (['fonts' => ['Fonts', count($fonts)], 'colors' => ['Colors', count($colors)]] as $scope => list($what, $count)): ?>
                         <div class="bnp-export-row">
-                            <span class="bnp-export-what"><?php echo esc_html($what); ?> <span class="bnp-badge" data-count="<?php echo esc_attr($scope); ?>"><?php echo (int) $count; ?></span></span>
+                            <span class="bnp-export-what"><?php echo esc_html($what); ?> <span class="bnp-badge" data-count="<?php echo esc_attr($scope); ?>"><?php echo esc_html($count); ?></span></span>
                             <?php foreach (['json' => 'JSON', 'csv' => 'CSV'] as $format => $label): ?>
                             <a href="<?php echo esc_url(binaryplane_gm_export_url($format, $scope, $active_tab, $base_url)); ?>" class="bnp-btn bnp-btn--secondary" download
                                aria-label="<?php echo esc_attr($what . ' as ' . $label); ?>"><?php echo esc_html($label); ?></a>
@@ -198,12 +198,16 @@ function binaryplane_gm_render_page() {
                             $f_transform  = $font['transform'];
                             $f_decoration = $font['decoration'];
 
-                            // Build inline style for the table-cell preview chip
-                            $preview_style = 'font-family:' . ($fam ? "'" . str_replace("'", "\\'", $fam) . "'" : 'inherit') . ';';
-                            if ($f_style)                               $preview_style .= 'font-style:'      . $f_style      . ';';
-                            if ($f_weight && $f_weight !== '—')         $preview_style .= 'font-weight:'     . $f_weight     . ';';
-                            if ($f_transform)                           $preview_style .= 'text-transform:'  . $f_transform  . ';';
-                            if ($f_decoration)                          $preview_style .= 'text-decoration:' . $f_decoration . ';';
+                            // Style of the preview button, from valid values only
+                            $valid = array_filter([
+                                'font-family'     => binaryplane_gm_parse_value('family', $fam),
+                                'font-style'      => binaryplane_gm_parse_value('style', $f_style),
+                                'font-weight'     => binaryplane_gm_parse_value('weight', $f_weight),
+                                'text-transform'  => binaryplane_gm_parse_value('transform', $f_transform),
+                                'text-decoration' => binaryplane_gm_parse_value('decoration', $f_decoration),
+                            ]);
+                            $preview_style = isset($valid['font-family']) ? '' : 'font-family:inherit;';
+                            foreach ($valid as $property => $v) $preview_style .= $property . ':' . ($property === 'font-family' ? '"' . $v . '"' : $v) . ';';
                         ?>
                             <tr class="bnp-font-row">
                                 <!-- Checkbox -->
@@ -371,7 +375,7 @@ function binaryplane_gm_render_page() {
                                 <td>
                                     <div class="bnp-color-cell">
                                         <button class="bnp-swatch-wrap" title="Pick color" type="button">
-                                            <span class="bnp-swatch-color" style="background:<?php echo esc_attr($hex); ?>;"></span>
+                                            <span class="bnp-swatch-color" style="background-color:<?php echo esc_attr((string) binaryplane_gm_parse_color($hex)); ?>;"></span>
                                         </button>
                                         <span contenteditable="true" spellcheck="false"
                                               class="bnp-hex<?php echo $hex ? '' : ' bnp-val-empty'; ?>"
@@ -385,7 +389,7 @@ function binaryplane_gm_render_page() {
                                 <td>
                                     <div class="bnp-color-cell">
                                         <button class="bnp-swatch-wrap" title="Pick color" type="button">
-                                            <span class="bnp-swatch-color" style="background:<?php echo esc_attr($hex); ?>;"></span>
+                                            <span class="bnp-swatch-color" style="background-color:<?php echo esc_attr((string) binaryplane_gm_parse_color($hex)); ?>;"></span>
                                         </button>
                                         <span contenteditable="true" spellcheck="false"
                                               class="bnp-hex<?php echo $hex ? '' : ' bnp-val-empty'; ?>"
@@ -582,14 +586,22 @@ function binaryplane_gm_render_page() {
 /** Icons for the values that add-ons keep per screen, beside the normal value. Hidden while not set; the text is the value. */
 function binaryplane_gm_own_icons($type, $for, array $row) {
     $icons = array_column(binaryplane_gm_screens(), 'icon', 'bp');
-    $html  = '';
-    foreach (binaryplane_gm_extra_fields($type) as $field => $extra) {
-        if (($extra['for'] ?? '') !== $for || !isset($icons[$extra['bp']])) continue;
+    $own   = array_filter(binaryplane_gm_extra_fields($type), function ($extra) use ($for, $icons) {
+        return ($extra['for'] ?? '') === $for && isset($icons[$extra['bp']]);
+    });
+    if (!$own) return;
+
+    echo '<span class="bnp-owns bnp-owns--beside">';
+    foreach ($own as $field => $extra) {
         $value = $row[$field] ?? '';
-        $html .= sprintf(
+        printf(
             '<span role="button" tabindex="0" spellcheck="false" class="bnp-own dashicons %s" data-type="%s" data-id="%s" data-field="%s" data-bp="">%s</span>',
-            esc_attr($icons[$extra['bp']] . ($value === '' ? ' bnp-val-empty' : '')), esc_attr($type), esc_attr($row['id']), esc_attr($field), esc_html($value === '' ? '—' : $value)
+            esc_attr($icons[$extra['bp']] . ($value === '' ? ' bnp-val-empty' : '')),
+            esc_attr($type),
+            esc_attr($row['id']),
+            esc_attr($field),
+            esc_html($value === '' ? '—' : $value)
         );
     }
-    if ($html) echo '<span class="bnp-owns bnp-owns--beside">' . $html . '</span>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above.
+    echo '</span>';
 }

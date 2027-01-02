@@ -63,6 +63,7 @@ add_action('admin_init', function () {
     $colors   = binaryplane_gm_normalize_colors(binaryplane_gm_get_colors($settings));
 
     nocache_headers();
+    send_nosniff_header();
     header('Content-Disposition: attachment; filename=elementor-' . $scope . '.' . $format);
 
     /* ── JSON ── */
