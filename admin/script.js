@@ -744,6 +744,7 @@
     ────────────────────────────────────────────────── */
 
     var saveMsg = document.getElementById('bnp-save-bar-msg');
+    var savedTimer;
 
     // state: '' (buttons), 'saving' (dots), 'saved' (tick) or 'problem' (reason and buttons)
     function setSaveState(state, text) {
@@ -762,7 +763,8 @@
 
     // After rows are deleted, their edits no longer count
     function syncSaveBar() {
-        if (Object.keys(dirty).length) showSaveBar(); else hideSaveBar();
+        if (Object.keys(dirty).length) showSaveBar();
+        else if (saveBar.dataset.state !== 'saving') hideSaveBar(); // a running save still has to say how it went
     }
 
     saveBtn.addEventListener('click', function () {
@@ -808,9 +810,8 @@
                     if (Object.keys(dirty).length) { setSaveState(''); showSaveBar(); return; }
 
                     setSaveState('saved', 'Saved');
-                    setTimeout(function () {
-                        if (!Object.keys(dirty).length) hideSaveBar();
-                    }, 2200);
+                    clearTimeout(savedTimer); // of a save just before this one
+                    savedTimer = setTimeout(function () { if (saveBar.dataset.state === 'saved') hideSaveBar(); }, 2200);
                 } else {
                     setSaveState('problem', res.data || 'Could not save');
                 }
